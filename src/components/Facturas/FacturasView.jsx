@@ -332,16 +332,19 @@ export const FacturasView = ({
     }
   };
 
+  // Redondea a centavos (evita 0.1 + 0.2 = 0.30000000000000004)
+  const aCentavos = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
   const handleItemChange = (index, field, value) => {
     const newItems = [...items];
     const item = { ...newItems[index] };
 
     if (field === 'cantidad') {
       item.cantidad = Math.max(1, parseInt(value, 10) || 1);
-      item.total = item.cantidad * item.precioUnitario;
+      item.total = aCentavos(item.cantidad * item.precioUnitario);
     } else if (field === 'precioUnitario') {
-      item.precioUnitario = Math.max(0, parseFloat(value) || 0);
-      item.total = item.cantidad * item.precioUnitario;
+      item.precioUnitario = Math.max(0, aCentavos(parseFloat(String(value).replace(',', '.')) || 0));
+      item.total = aCentavos(item.cantidad * item.precioUnitario);
     } else {
       item[field] = value;
     }
@@ -364,7 +367,7 @@ export const FacturasView = ({
     }
   };
 
-  const calculateSubtotal = () => items.reduce((acc, item) => acc + (item.total || 0), 0);
+  const calculateSubtotal = () => aCentavos(items.reduce((acc, item) => acc + (item.total || 0), 0));
 
   // Arma el comprobante tal como se guarda en la app.
   const buildFacturaData = (extra = {}) => {
@@ -1208,7 +1211,8 @@ export const FacturasView = ({
                         <input
                           type="number"
                           min="0"
-                          step="100"
+                          step="0.01"
+                          inputMode="decimal"
                           placeholder="Precio Unit."
                           value={item.precioUnitario}
                           onChange={(e) => handleItemChange(idx, 'precioUnitario', e.target.value)}

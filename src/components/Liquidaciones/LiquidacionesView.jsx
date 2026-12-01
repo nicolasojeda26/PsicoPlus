@@ -457,11 +457,12 @@ export const LiquidacionesView = ({
                       key={campo}
                       type="number"
                       min="0"
-                      step="100"
+                      step="0.01"
+                      inputMode="decimal"
                       value={os[campo] ?? 0}
                       onChange={(e) => {
                         const next = [...arancelesDraft];
-                        next[i] = { ...next[i], [campo]: Math.max(0, Number(e.target.value) || 0) };
+                        next[i] = { ...next[i], [campo]: Math.max(0, Math.round((Number(e.target.value) || 0) * 100) / 100) };
                         setArancelesDraft(next);
                       }}
                       className="input-field text-xs font-mono text-right"
