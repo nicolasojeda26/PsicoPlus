@@ -343,7 +343,7 @@ export const FacturasView = ({
       item.cantidad = Math.max(1, parseInt(value, 10) || 1);
       item.total = aCentavos(item.cantidad * item.precioUnitario);
     } else if (field === 'precioUnitario') {
-      item.precioUnitario = Math.max(0, aCentavos(parseFloat(String(value).replace(',', '.')) || 0));
+      item.precioUnitario = Math.max(0, parseFloat(String(value).replace(',', '.')) || 0);
       item.total = aCentavos(item.cantidad * item.precioUnitario);
     } else {
       item[field] = value;
@@ -1211,7 +1211,7 @@ export const FacturasView = ({
                         <input
                           type="number"
                           min="0"
-                          step="0.01"
+                          step="any"
                           inputMode="decimal"
                           placeholder="Precio Unit."
                           value={item.precioUnitario}
