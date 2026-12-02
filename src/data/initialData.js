@@ -165,6 +165,17 @@ export const INITIAL_OBRAS_SOCIALES = [
     notasConvenio: 'Cargá el arancel de tu convenio antes de liquidar.',
   },
   {
+    id: 'medicus',
+    nombre: 'Medicus',
+    sigla: 'MEDICUS',
+    tipo: 'Prepaga',
+    arancelSesion: 0, // completar en Liquidaciones → Aranceles
+    coseguroRecomendado: 0,
+    sesionesPorOrdenDefault: 10,
+    plazoCobroDias: 45,
+    notasConvenio: 'Cargá el arancel de tu convenio antes de liquidar.',
+  },
+  {
     id: 'particular',
     nombre: 'Particular (Sin cobertura)',
     sigla: 'PARTICULAR',

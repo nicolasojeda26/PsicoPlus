@@ -19,22 +19,24 @@ const STORAGE_KEYS = {
   THEME: 'psicoplus_theme_v1',
 };
 
+// Suma al catálogo guardado (en el navegador o en la cuenta) las obras sociales nuevas del sistema,
+// sin tocar los aranceles ya cargados. "Particular" queda siempre al final.
+export const completarObrasSociales = (guardadas) => {
+  if (!Array.isArray(guardadas) || !guardadas.length) return INITIAL_OBRAS_SOCIALES;
+  // Renombra la entrada vieja "Unión Personal / Accord Salud" conservando su arancel.
+  const obras = guardadas.map(os => os.id === 'union-personal' && os.sigla === 'ACCORD SALUD' ? { ...os, nombre: 'UNION PERSONAL', sigla: 'UNION PERSONAL' } : os);
+  const particular = obras.filter(os => os.id === 'particular');
+  return [
+    ...obras.filter(os => os.id !== 'particular'),
+    ...INITIAL_OBRAS_SOCIALES.filter(os => os.id !== 'particular' && !obras.some(g => g.id === os.id)),
+    ...(particular.length ? particular : INITIAL_OBRAS_SOCIALES.filter(os => os.id === 'particular')),
+  ];
+};
+
 export const getStoredData = () => {
   try {
     const sedes = JSON.parse(localStorage.getItem(STORAGE_KEYS.SEDES)) || INITIAL_SEDES;
-    const obrasGuardadas = (JSON.parse(localStorage.getItem(STORAGE_KEYS.OBRAS_SOCIALES)) || null)
-      // Renombra la entrada vieja "Unión Personal / Accord Salud" conservando su arancel.
-      ?.map(os => os.id === 'union-personal' && os.sigla === 'ACCORD SALUD' ? { ...os, nombre: 'UNION PERSONAL', sigla: 'UNION PERSONAL' } : os);
-    // Suma al catálogo guardado las obras sociales nuevas, sin tocar los aranceles ya cargados.
-    const obrasSociales = obrasGuardadas
-      ? [
-          ...obrasGuardadas.filter(os => os.id !== 'particular'),
-          ...INITIAL_OBRAS_SOCIALES.filter(os => os.id !== 'particular' && !obrasGuardadas.some(g => g.id === os.id)),
-          ...(obrasGuardadas.filter(os => os.id === 'particular').length
-            ? obrasGuardadas.filter(os => os.id === 'particular')
-            : INITIAL_OBRAS_SOCIALES.filter(os => os.id === 'particular')),
-        ]
-      : INITIAL_OBRAS_SOCIALES;
+    const obrasSociales = completarObrasSociales(JSON.parse(localStorage.getItem(STORAGE_KEYS.OBRAS_SOCIALES)));
     const pacientes = JSON.parse(localStorage.getItem(STORAGE_KEYS.PACIENTES)) || INITIAL_PACIENTES;
     const turnos = JSON.parse(localStorage.getItem(STORAGE_KEYS.TURNOS)) || INITIAL_TURNOS;
     const liquidaciones = JSON.parse(localStorage.getItem(STORAGE_KEYS.LIQUIDACIONES)) || INITIAL_LIQUIDACIONES;

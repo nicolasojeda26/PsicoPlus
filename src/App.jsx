@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { HeartPulse } from 'lucide-react';
-import { getStoredData, saveToStorage } from './services/storage';
+import { getStoredData, saveToStorage, completarObrasSociales } from './services/storage';
 import { getSubscriptionData, saveSubscriptionData, getEffectiveSubscription, PLANS } from './services/subscription';
 import { getCurrentUser, setCurrentUser, DEMO_USER } from './services/auth';
 import { Header } from './components/Header';
@@ -107,7 +107,11 @@ export function AppContent() {
   const applyCloudSettings = (data) => {
     if (data.config) { setConfig(data.config); saveToStorage('psicoplus_config_v1', data.config); }
     if (data.sedes) { setSedes(data.sedes); saveToStorage('psicoplus_sedes_v1', data.sedes); }
-    if (data.obrasSociales) { setObrasSociales(data.obrasSociales); saveToStorage('psicoplus_obras_sociales_v1', data.obrasSociales); }
+    if (data.obrasSociales) {
+      const obras = completarObrasSociales(data.obrasSociales);
+      setObrasSociales(obras);
+      saveToStorage('psicoplus_obras_sociales_v1', obras);
+    }
     if (data.subscription) { setSubscription(data.subscription); saveSubscriptionData(data.subscription); }
   };
 

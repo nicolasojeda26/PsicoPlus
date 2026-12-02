@@ -150,6 +150,18 @@ export const OBRAS_SOCIALES_FISCALES = [
     exigeAfiliado: true,
     exigeFechasSesiones: true,
     tipo: 'Prepaga'
+  },
+  {
+    id: 'medicus',
+    nombre: 'Medicus S.A. de Asistencia Médica y Científica',
+    sigla: 'MEDICUS',
+    cuit: '30-54677131-4',
+    condicionIva: 'Responsable Inscripto',
+    domicilioFiscal: 'Larrea 877, CABA',
+    nomencladorDefault: '33.01.01',
+    exigeAfiliado: true,
+    exigeFechasSesiones: true,
+    tipo: 'Prepaga'
   }
 ];
 
