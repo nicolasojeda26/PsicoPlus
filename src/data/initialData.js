@@ -441,6 +441,9 @@ export const INITIAL_TURNOS = [
   {
     id: 'turno-6',
     pacienteId: 'pac-1',
+    pacienteNombre: 'Camila Belén Benítez',
+    pacienteTelefono: '+54 9 379 455-1289',
+    pacienteObraSocial: 'IOSCOR',
     fecha: addDaysISO(7),
     horaInicio: '16:00',
     horaFin: '16:45',
@@ -593,3 +596,44 @@ export const INITIAL_CONFIG_PROFESIONAL = {
   portalMensajeBienvenida: '¡Bienvenido/a al espacio de reservas online de la Lic. Virna Toledo! Elegí la modalidad, fecha y hora que mejor se adapte a vos para solicitar tu turno.',
 };
 
+
+// ---------- Cuenta nueva (sin datos de la demo) ----------
+// Una cuenta real empieza vacía: sin pacientes, turnos ni facturas de ejemplo, y sin el CUIT,
+// CBU ni datos fiscales de la profesional de la demo.
+
+export const BLANK_SEDES = [
+  {
+    id: 'sede-principal',
+    nombre: 'Consultorio Principal',
+    direccion: '',
+    diasAtencion: 'Lunes a Viernes',
+    color: '#0d9488',
+    badgeClass: 'badge-sede-centro',
+    icono: 'Building2',
+  },
+];
+
+export const BLANK_CONFIG_PROFESIONAL = {
+  nombre: '',
+  titulo: 'Licenciado/a en Psicología',
+  matriculaProvincial: '',
+  colegio: '',
+  cuit: '',
+  condicionIva: 'Responsable Monotributo',
+  puntoVenta: '0001',
+  inicioActividades: '',
+  ingresosBrutos: '',
+  telefono: '',
+  email: '',
+  domicilioComercial: '',
+  aliasBancario: '',
+  cbu: '',
+  banco: '',
+  titularCuenta: '',
+  plantillaMensajeRecordatorio: INITIAL_CONFIG_PROFESIONAL.plantillaMensajeRecordatorio,
+  plantillaMensajeOrden: INITIAL_CONFIG_PROFESIONAL.plantillaMensajeOrden,
+  duracionTurnoMinutos: 45,
+  intervaloMinutos: 15,
+  diasAtencionPortal: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'],
+  portalMensajeBienvenida: '¡Bienvenido/a a mi espacio de reservas online! Elegí la modalidad, fecha y hora que mejor se adapte a vos para solicitar tu turno.',
+};

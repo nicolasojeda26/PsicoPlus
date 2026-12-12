@@ -12,9 +12,7 @@ import {
   Eye, 
   Sun, 
   Plus, 
-  X, 
   ArrowRight,
-  ShieldAlert
 } from 'lucide-react';
 
 export const CommandPalette = ({
@@ -61,9 +59,9 @@ export const CommandPalette = ({
     ? pacientes
         .filter(
           (p) =>
-            p.nombreCompleto.toLowerCase().includes(query.toLowerCase()) ||
-            p.dni?.includes(query) ||
-            p.numeroAfiliado?.toLowerCase().includes(query.toLowerCase())
+            String(p.nombreCompleto || '').toLowerCase().includes(query.toLowerCase()) ||
+            String(p.dni || '').includes(query) ||
+            String(p.numeroAfiliado || '').toLowerCase().includes(query.toLowerCase())
         )
         .slice(0, 5)
     : [];
@@ -130,7 +128,7 @@ export const CommandPalette = ({
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-semibold text-xs flex items-center justify-center">
-                        {pac.nombreCompleto.substring(0, 2).toUpperCase()}
+                        {String(pac.nombreCompleto || '?').substring(0, 2).toUpperCase()}
                       </div>
                       <div>
                         <span className="font-semibold text-slate-900 dark:text-white block">

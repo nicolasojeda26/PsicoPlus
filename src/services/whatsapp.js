@@ -65,7 +65,7 @@ export const createOrderAlertMessage = (template, { pacienteNombre, obraSocialNo
 };
 
 export const createFacturaNotificationMessage = ({ config, factura, pacienteNombre }) => {
-  const profesional = config?.nombre || 'Lic. Virna Toledo';
+  const profesional = config?.nombre || 'tu profesional';
   const totalStr = Number(factura.total || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 });
   const numero = factura.numeroFactura || '0001';
   const tipo = factura.tipoComprobante || 'Factura';
@@ -74,7 +74,7 @@ export const createFacturaNotificationMessage = ({ config, factura, pacienteNomb
 };
 
 export const createTurnoConfirmadoMessage = ({ config, pacienteNombre, dia, hora, sedeNombre, modalidad, linkOnline }) => {
-  const profesional = config?.nombre || 'Lic. Virna Toledo';
+  const profesional = config?.nombre || 'tu profesional';
   let lugar = sedeNombre || 'el consultorio';
   if (modalidad === 'Online' && linkOnline) {
     lugar = `Online vía Meet (${linkOnline})`;
@@ -84,7 +84,7 @@ export const createTurnoConfirmadoMessage = ({ config, pacienteNombre, dia, hora
 };
 
 export const createPortalShareMessage = ({ config, portalUrl }) => {
-  const profesional = config?.nombre || 'Lic. Virna Toledo';
+  const profesional = config?.nombre || 'tu profesional';
   const titulo = config?.titulo || 'Lic. en Psicología';
   const url = portalUrl || `${SITE_URL}/?portal=paciente`;
 

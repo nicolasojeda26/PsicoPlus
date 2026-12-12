@@ -2,20 +2,21 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// En desarrollo, sirve /api/arca con la misma función que usa Vercel en producción.
+// En desarrollo, sirve /api/* con las mismas funciones que usa Vercel en producción.
+const API_ROUTES = ['arca', 'promo']
 const arcaDevApi = () => ({
   name: 'arca-dev-api',
   configureServer(server) {
-    server.middlewares.use('/api/arca', async (req, res) => {
+    for (const route of API_ROUTES) server.middlewares.use(`/api/${route}`, async (req, res) => {
       let raw = ''
       for await (const chunk of req) raw += chunk
-      const { default: handler } = await server.ssrLoadModule('/api/arca.js')
+      const { default: handler } = await server.ssrLoadModule(`/api/${route}.js`)
       const shim = {
         setHeader: (k, v) => res.setHeader(k, v),
         status(code) { res.statusCode = code; return shim },
         json(obj) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(obj)) },
       }
-      req.body = raw ? JSON.parse(raw) : {}
+      try { req.body = raw ? JSON.parse(raw) : {} } catch { req.body = {} }
       await handler(req, shim)
     })
   },

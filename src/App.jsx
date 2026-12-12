@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { HeartPulse } from 'lucide-react';
-import { getStoredData, saveToStorage, completarObrasSociales } from './services/storage';
-import { getSubscriptionData, saveSubscriptionData, getEffectiveSubscription, PLANS } from './services/subscription';
+import { getStoredData, saveToStorage, completarObrasSociales, setDataNamespace } from './services/storage';
+import { getSubscriptionData, saveSubscriptionData, getEffectiveSubscription } from './services/subscription';
 import { getCurrentUser, setCurrentUser, DEMO_USER } from './services/auth';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -22,13 +21,26 @@ import { LandingPage } from './components/Landing/LandingPage';
 import { LegalModal } from './components/Legal/LegalModal';
 import { BrandMark, BrandWordmark } from './components/Common/BrandMark';
 import { CookieConsentBanner } from './components/Common/CookieConsentBanner';
+import { ErrorBoundary } from './components/Common/ErrorBoundary';
 import { isSupabaseConfigured } from './lib/supabase';
+import { sanitizarSolicitud } from './lib/agendaPortal';
 import { getPortalId, armarDatosPortal, publicarPortal, cargarPortal, enviarSolicitud, recibirSolicitudes, borrarSolicitudes } from './services/portalCloud';
 import { hasCloudSession, loadCloudSettings, saveCloudSettings, closeCloudSession } from './services/cloudSettings';
 import './App.css';
 
+// Datos de un usuario: activa su espacio en el navegador y completa el perfil si está vacío.
+const datosDeCuenta = (user) => {
+  setDataNamespace(user);
+  const data = getStoredData();
+  if (user && !user.isDemo && !data.config.nombre) {
+    data.config = { ...data.config, nombre: user.nombre || '', email: data.config.email || user.email || '' };
+  }
+  return data;
+};
+
 export function AppContent() {
-  const initial = getStoredData();
+  // Se lee una sola vez al montar (antes se re-leía todo localStorage en cada render).
+  const [initial] = useState(() => datosDeCuenta(getCurrentUser()));
   const toast = useToast();
 
   // Detect URL parameters
@@ -65,8 +77,8 @@ export function AppContent() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   // User & Subscription state
-  const [currentUser, setCurUser] = useState(getCurrentUser());
-  const [storedSubscription, setSubscription] = useState(getSubscriptionData());
+  const [currentUser, setCurUser] = useState(getCurrentUser);
+  const [storedSubscription, setSubscription] = useState(getSubscriptionData);
   const subscription = getEffectiveSubscription(currentUser, storedSubscription);
 
   // Modals state
@@ -103,6 +115,24 @@ export function AppContent() {
   const [portalId, setPortalId] = useState(null);
   // Portal abierto por un paciente desde el link: datos del profesional traídos de la nube.
   const [remotePortal, setRemotePortal] = useState({ status: portalParamId ? 'loading' : 'off', data: null });
+
+  // Cambia de cuenta (login, demo o cierre de sesión): carga solo los datos de esa cuenta.
+  const cargarCuenta = (user) => {
+    const data = datosDeCuenta(user);
+    setSedes(data.sedes);
+    setObrasSociales(data.obrasSociales);
+    setPacientes(data.pacientes);
+    setTurnos(data.turnos);
+    setLiquidaciones(data.liquidaciones);
+    setFacturas(data.facturas || []);
+    setConfig(data.config);
+    setSubscription(getSubscriptionData());
+    setSelectedPaciente(null);
+    setFacturaPreselectedPaciente(null);
+    setSelectedSedeId('all');
+    setPortalId(null);
+    return { ...data, subscription: getSubscriptionData() };
+  };
 
   const applyCloudSettings = (data) => {
     if (data.config) { setConfig(data.config); saveToStorage('psicoplus_config_v1', data.config); }
@@ -172,7 +202,7 @@ export function AppContent() {
       const filas = await recibirSolicitudes();
       if (cancelado || !filas.length) return;
       setTurnos(prev => {
-        const nuevos = filas.map(f => f.turno).filter(t => t?.id && !prev.some(p => p.id === t.id));
+        const nuevos = filas.map(f => sanitizarSolicitud(f.turno, f.id)).filter(t => t && !prev.some(p => p.id === t.id));
         if (!nuevos.length) return prev;
         const updated = [...nuevos, ...prev];
         saveToStorage('psicoplus_turnos_v1', updated);
@@ -236,17 +266,18 @@ export function AppContent() {
   const handleAuthSuccess = (user, isNewRegistration = false, cloud = null) => {
     setCurUser(user);
     setCurrentUser(user);
-    let localConfig = config;
-    let localSedes = sedes;
+    const datos = cargarCuenta(user);
+    let localConfig = datos.config;
+    let localSedes = datos.sedes;
 
     if (isNewRegistration) {
       // Configure initial profile for the new psychologist
       const newConfig = {
-        ...config,
+        ...localConfig,
         nombre: user.nombre,
         matriculaProvincial: user.matriculaProvincial || 'M.P. En trámite',
         colegio: user.colegio || 'Colegio de Psicólogos',
-        telefono: user.telefono || config.telefono,
+        telefono: user.telefono || localConfig.telefono,
         email: user.email,
       };
       setConfig(newConfig);
@@ -276,7 +307,7 @@ export function AppContent() {
       setCloudStatus('confirm-email');
       toast.showInfo('Te enviamos un correo para confirmar tu cuenta. Hasta entonces, la configuración queda solo en este navegador.');
     } else {
-      syncFromCloud(user, { config: localConfig, sedes: localSedes, obrasSociales, subscription: storedSubscription });
+      syncFromCloud(user, { config: localConfig, sedes: localSedes, obrasSociales: datos.obrasSociales, subscription: datos.subscription });
     }
 
     setViewMode('app');
@@ -287,6 +318,7 @@ export function AppContent() {
     if (confirm('¿Deseas cerrar la sesión actual y volver a la página principal?')) {
       setCurrentUser(DEMO_USER);
       setCurUser(DEMO_USER);
+      cargarCuenta(DEMO_USER);
       closeCloudSession();
       setCloudStatus('local');
       setViewMode('landing');
@@ -352,11 +384,53 @@ export function AppContent() {
     saveToStorage('psicoplus_turnos_v1', updated);
   };
 
+  // Al aceptar una solicitud del portal, el turno se vincula a la ficha del paciente
+  // (la existente si coincide el DNI, o una nueva con los datos que cargó en el link).
+  const fichaParaSolicitud = (turno, lista) => {
+    const dni = String(turno.pacienteDni || '').replace(/\D/g, '');
+    const existente = dni && lista.find(p => String(p.dni || '').replace(/\D/g, '') === dni);
+    if (existente) return { paciente: existente, nueva: false };
+    const os = obrasSociales.find(o => o.nombre === turno.pacienteObraSocial || o.sigla === turno.pacienteObraSocial);
+    return {
+      nueva: true,
+      paciente: {
+        id: `pac-${Date.now()}`,
+        nombreCompleto: turno.pacienteNombre || 'Paciente',
+        dni: turno.pacienteDni || '',
+        telefono: turno.pacienteTelefono || '',
+        email: turno.pacienteEmail || '',
+        sedeHabitualId: turno.sedeId || sedes[0]?.id || '',
+        obraSocialId: os?.id || 'particular',
+        numeroAfiliado: turno.numeroAfiliado || '',
+        sesionesAutorizadas: 10,
+        sesionesConsumidas: 0,
+        coseguroPactado: Number(turno.coseguroMonto) || 0,
+        estadoTratamiento: 'Activo',
+        fechaInicio: turno.fecha,
+        motivoConsulta: turno.notas || '',
+        evoluciones: [],
+      },
+    };
+  };
+
   const handleActualizarTurnoEstado = (turnoId, nuevoEstado) => {
+    const turno = turnos.find(t => t.id === turnoId);
+    let pacienteId = turno?.pacienteId;
+    if (turno && String(turno.pacienteId || '').startsWith('pac-web-') && !['Cancelado', 'Solicitado (Web)'].includes(nuevoEstado)) {
+      const { paciente, nueva } = fichaParaSolicitud(turno, pacientes);
+      pacienteId = paciente.id;
+      if (nueva) {
+        const lista = [paciente, ...pacientes];
+        setPacientes(lista);
+        saveToStorage('psicoplus_pacientes_v1', lista);
+        toast.showInfo(`Se creó la ficha de ${paciente.nombreCompleto} con los datos de su solicitud.`);
+      }
+    }
     const updated = turnos.map(t => {
       if (t.id === turnoId) {
         return {
           ...t,
+          pacienteId,
           estado: nuevoEstado,
           coseguroEstado: nuevoEstado === 'Atendido' ? 'Cobrado' : t.coseguroEstado
         };
@@ -509,7 +583,14 @@ export function AppContent() {
             setIsAuthModalOpen(true);
           }}
           onOpenDemo={() => {
+            if (!currentUser?.isDemo) {
+              // La demo nunca muestra los datos de una cuenta real: cierra la sesión anterior.
+              closeCloudSession();
+              setCloudStatus('local');
+            }
+            setCurrentUser(DEMO_USER);
             setCurUser(DEMO_USER);
+            cargarCuenta(DEMO_USER);
             setViewMode('app');
             setActiveTab('dashboard');
           }}
@@ -597,6 +678,7 @@ export function AppContent() {
               </button>
             </div>
           )}
+          <ErrorBoundary resetKey={activeTab} onReset={() => setActiveTab('dashboard')}>
           {activeTab === 'dashboard' && (
             <DashboardView 
               sedes={sedes}
@@ -639,6 +721,8 @@ export function AppContent() {
               isModalOpen={isTurnoModalOpen}
               onCloseModal={() => setIsTurnoModalOpen(false)}
               onOpenNuevoTurno={() => setIsTurnoModalOpen(true)}
+              portalId={portalId}
+              onOpenPortal={() => setActiveTab('portal-pacientes')}
             />
           )}
 
@@ -738,8 +822,10 @@ export function AppContent() {
               onOpenUpgradeModal={handleOpenUpgrade}
               onSubscriptionUpdated={handlePlanUpdated}
               onOpenLegal={handleOpenLegal}
+              isDemo={Boolean(currentUser?.isDemo)}
             />
           )}
+          </ErrorBoundary>
         </main>
 
         {/* Mobile Bottom Navigation Bar */}
@@ -810,9 +896,11 @@ export function AppContent() {
 
 export function App() {
   return (
-    <ToastProvider>
-      <AppContent />
-    </ToastProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }
 

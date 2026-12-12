@@ -136,11 +136,11 @@ const FAQS = [
   },
   {
     q: '¿Mis datos y los de mis pacientes están protegidos?',
-    a: 'PsicoPlus está diseñado siguiendo las normas de confidencialidad y secreto profesional. Tus registros se almacenan de manera segura y contás con el “Modo privacidad” para ocultar datos sensibles en pantalla en cualquier momento con un solo clic.',
+    a: 'PsicoPlus está diseñado siguiendo las normas de confidencialidad y secreto profesional. Las historias clínicas quedan guardadas en tu dispositivo, no en servidores de terceros, y podés descargar una copia de seguridad cuando quieras. Además, el “Modo privacidad” oculta los datos sensibles en pantalla con un solo clic.',
   },
   {
     q: '¿Puedo usarlo en el celular o tablet?',
-    a: 'Sí. PsicoPlus es 100% responsivo y funciona como aplicación web progresiva (PWA) en computadoras, Android y iPhone.',
+    a: 'Sí. PsicoPlus funciona desde el navegador en computadoras, tablets, Android y iPhone, y podés agregarlo a la pantalla de inicio como una app.',
   },
   {
     q: '¿Qué obras sociales y prepagas incluye?',

@@ -12,11 +12,8 @@ import {
   Upload,
   Sparkles,
   Zap,
-  Gift,
   Key,
-  Check,
   Lock,
-  ArrowRight,
   ShieldCheck,
   QrCode,
   Activity,
@@ -29,9 +26,9 @@ import {
 } from 'lucide-react';
 import { saveCloudSettings } from '../../services/cloudSettings';
 import { DIAS_SEMANA, horarioDeSede, describirHorario } from '../../lib/agendaPortal';
-import { exportFullBackup, resetToDemoData } from '../../services/storage';
+import { exportFullBackup, resetToDemoData, restoreBackup } from '../../services/storage';
 import { ProBadge } from '../Common/ProBadge';
-import { PLANS, PLAN_LIMITS, activatePromoCode, switchPlanDirectly } from '../../services/subscription';
+import { PLANS, activatePromoCode, switchPlanDirectly } from '../../services/subscription';
 import { validarCuit } from '../../services/arcaService';
 import {
   probarConexionArca,
@@ -46,7 +43,7 @@ const leerArchivoTexto = (file) => new Promise((resolve, reject) => {
   r.onerror = () => reject(new Error('No se pudo leer el archivo.'));
   r.readAsText(file);
 });
-import { isConsultorioLocked, lockConsultorio, setConsultorioPin } from '../../services/securityService';
+import { setConsultorioPin } from '../../services/securityService';
 import { useToast } from '../Common/Toast';
 
 export const ConfiguracionView = ({
@@ -60,13 +57,14 @@ export const ConfiguracionView = ({
   onConnectAccount = null,
   onOpenUpgradeModal,
   onSubscriptionUpdated,
-  onOpenLegal
+  onOpenLegal,
+  isDemo = false
 }) => {
   const [formData, setFormData] = useState({ 
     puntoVenta: '0001',
     ambienteArca: 'homologacion',
     ingresosBrutos: '',
-    inicioActividades: '15/03/2019',
+    inicioActividades: '',
     ...config 
   });
   const [sedesData, setSedesData] = useState([...sedes]);
@@ -222,11 +220,11 @@ export const ConfiguracionView = ({
     setSedesData([...sedesData, nuevaSede]);
   };
 
-  const handleApplyPromo = (e) => {
+  const handleApplyPromo = async (e) => {
     e.preventDefault();
     if (!promoInput.trim()) return;
 
-    const res = activatePromoCode(promoInput);
+    const res = await activatePromoCode(promoInput);
     if (res.success) {
       setPromoMsg({ text: `¡Código activado con éxito! ${res.promo.descripcion}`, type: 'success' });
       toast.showSuccess(`Plan PRO Activado: ${res.promo.descripcion}`);
@@ -238,6 +236,7 @@ export const ConfiguracionView = ({
   };
 
   const handleToggleTrial = () => {
+    if (isPro && !isDemo && !confirm('¿Pasar al Plan Gratuito? Vas a perder el acceso PRO que tenés activo y para recuperarlo necesitás un nuevo pago o código.')) return;
     const nextPlan = isPro ? PLANS.FREE : PLANS.PRO;
     const res = switchPlanDirectly(nextPlan);
     toast.showSuccess(`Plan cambiado a: ${nextPlan === PLANS.PRO ? 'PRO Ilimitado' : 'Gratuito'}`);
@@ -346,7 +345,7 @@ export const ConfiguracionView = ({
                 onClick={handleToggleTrial}
                 className="px-3.5 py-1.5 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/30 text-emerald-200 text-xs rounded-xl transition-all"
               >
-                Cambiar a Plan Gratuito (Demo)
+                Cambiar a Plan Gratuito
               </button>
             )}
           </div>
@@ -882,7 +881,7 @@ export const ConfiguracionView = ({
         </div>
 
         <p className="text-xs text-slate-500">
-          PsicoPlus almacena los datos de forma local y segura en el navegador. Puedes descargar copias de seguridad en formato JSON en cualquier momento o restaurar los datos iniciales de demostración.
+          PsicoPlus almacena los datos de forma local y segura en el navegador. Los pacientes, turnos y facturas se guardan en este navegador: descargá una copia de seguridad seguido y guardala en un lugar seguro.
         </p>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -909,14 +908,7 @@ export const ConfiguracionView = ({
                 reader.onload = async (event) => {
                   try {
                     const parsed = JSON.parse(event.target.result);
-                    if (parsed.pacientes && parsed.turnos) {
-                      if (parsed.sedes) localStorage.setItem('psicoplus_sedes_v1', JSON.stringify(parsed.sedes));
-                      if (parsed.obrasSociales) localStorage.setItem('psicoplus_obras_sociales_v1', JSON.stringify(parsed.obrasSociales));
-                      if (parsed.pacientes) localStorage.setItem('psicoplus_pacientes_v1', JSON.stringify(parsed.pacientes));
-                      if (parsed.turnos) localStorage.setItem('psicoplus_turnos_v1', JSON.stringify(parsed.turnos));
-                      if (parsed.liquidaciones) localStorage.setItem('psicoplus_liquidaciones_v1', JSON.stringify(parsed.liquidaciones));
-                      if (parsed.facturas) localStorage.setItem('psicoplus_facturas_v1', JSON.stringify(parsed.facturas));
-                      if (parsed.config) localStorage.setItem('psicoplus_config_v1', JSON.stringify(parsed.config));
+                    if (restoreBackup(parsed)) {
                       // Si hay sesión, la configuración restaurada también reemplaza la de la cuenta.
                       await saveCloudSettings({ config: parsed.config, sedes: parsed.sedes, obrasSociales: parsed.obrasSociales });
                       alert('¡Copia de seguridad restaurada con éxito! La página se recargará.');
@@ -924,7 +916,7 @@ export const ConfiguracionView = ({
                     } else {
                       alert('El archivo seleccionado no tiene el formato de respaldo válido de PsicoPlus.');
                     }
-                  } catch (err) {
+                  } catch {
                     alert('Error al leer el archivo JSON: formato inválido.');
                   }
                 };
@@ -933,6 +925,7 @@ export const ConfiguracionView = ({
             />
           </label>
 
+          {isDemo && (
           <button
             type="button"
             onClick={() => {
@@ -945,6 +938,7 @@ export const ConfiguracionView = ({
             <RotateCcw size={13} />
             <span>Restaurar Datos de Demostración</span>
           </button>
+          )}
         </div>
       </div>
 

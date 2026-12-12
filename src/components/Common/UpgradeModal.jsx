@@ -138,8 +138,7 @@ export const UpgradeModal = ({
     if (!promoCode.trim()) return;
     setIsApplyingPromo(true);
     setPromoError('');
-    setTimeout(() => {
-      const res = activatePromoCode(promoCode);
+    activatePromoCode(promoCode).then((res) => {
       setIsApplyingPromo(false);
       if (res.success) {
         toast.showSuccess(`¡Listo! Se activó: ${res.promo.descripcion}`);
@@ -148,7 +147,7 @@ export const UpgradeModal = ({
       } else {
         setPromoError(res.error || 'Código no válido');
       }
-    }, 400);
+    });
   };
 
   const handleSendReceipt = () => {

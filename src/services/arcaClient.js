@@ -2,30 +2,30 @@
 // reutiliza el acceso (token) mientras esté vigente y llama a /api/arca para autorizar comprobantes.
 
 import { validarCuit, formatearNumeroComprobante } from './arcaService';
+import { nsKey, ARCA_CRED_KEY, ARCA_TA_KEY } from './storage';
 
-const CRED_KEY = 'psicoplus_arca_cred_v1';
-const TA_KEY = 'psicoplus_arca_ta_v1';
+// El certificado de ARCA queda separado por cuenta (ver storage.js).
 
 const leer = (k) => {
-  try { return JSON.parse(localStorage.getItem(k)); } catch { return null; }
+  try { return JSON.parse(localStorage.getItem(nsKey(k))); } catch { return null; }
 };
 const guardar = (k, v) => {
-  try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem(nsKey(k), JSON.stringify(v)); } catch { /* sin almacenamiento */ }
 };
 
 const soloDigitos = (v) => String(v || '').replace(/\D/g, '');
 
-export const getArcaCredenciales = () => leer(CRED_KEY);
+export const getArcaCredenciales = () => leer(ARCA_CRED_KEY);
 
 export const saveArcaCredenciales = ({ cert, key }) => {
-  guardar(CRED_KEY, { cert, key, cargadoEl: new Date().toISOString() });
-  guardar(TA_KEY, {}); // un certificado nuevo invalida los accesos anteriores
+  guardar(ARCA_CRED_KEY, { cert, key, cargadoEl: new Date().toISOString() });
+  guardar(ARCA_TA_KEY, {}); // un certificado nuevo invalida los accesos anteriores
 };
 
 export const borrarArcaCredenciales = () => {
   try {
-    localStorage.removeItem(CRED_KEY);
-    localStorage.removeItem(TA_KEY);
+    localStorage.removeItem(nsKey(ARCA_CRED_KEY));
+    localStorage.removeItem(nsKey(ARCA_TA_KEY));
   } catch { /* nada */ }
 };
 
@@ -62,7 +62,7 @@ const claveTicket = (ambiente, cuit) => `${ambiente}:${soloDigitos(cuit)}`;
 /** Devuelve { token, sign, cuit } reutilizando el acceso guardado si sigue vigente. */
 export const obtenerAcceso = async ({ ambiente, cuit, forzar = false }) => {
   const cuitDig = soloDigitos(cuit);
-  const tickets = leer(TA_KEY) || {};
+  const tickets = leer(ARCA_TA_KEY) || {};
   const k = claveTicket(ambiente, cuitDig);
   const guardado = tickets[k];
   const margen = 5 * 60 * 1000;
@@ -84,7 +84,7 @@ export const obtenerAcceso = async ({ ambiente, cuit, forzar = false }) => {
     );
   }
   tickets[k] = { token: data.token, sign: data.sign, expiracion: data.expiracion };
-  guardar(TA_KEY, tickets);
+  guardar(ARCA_TA_KEY, tickets);
   return { token: data.token, sign: data.sign, cuit: cuitDig };
 };
 

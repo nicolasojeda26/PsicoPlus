@@ -151,7 +151,7 @@ export const DashboardView = ({
             {greeting}, <em className="text-emerald-700 dark:text-emerald-300">{nombreCorto}</em>.
           </h1>
           <p className="text-[14px] text-slate-500 mt-2">
-            {config?.matriculaProvincial || 'M.P. 1842'} · Tenés <strong className="font-medium text-slate-800 dark:text-slate-200">{turnosDelDia.length} {turnosDelDia.length === 1 ? 'sesión' : 'sesiones'}</strong> en el turnero de este día.
+            {config?.matriculaProvincial ? `${config.matriculaProvincial} · ` : ''}Tenés <strong className="font-medium text-slate-800 dark:text-slate-200">{turnosDelDia.length} {turnosDelDia.length === 1 ? 'sesión' : 'sesiones'}</strong> en el turnero de este día.
           </p>
         </div>
 
@@ -467,7 +467,7 @@ export const DashboardView = ({
               <div className="mt-4 space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-full bg-[#f4f1e8] text-emerald-900 grid place-items-center font-semibold text-[14px]">
-                    {nextPatient.nombreCompleto.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
+                    {String(nextPatient.nombreCompleto || '?').split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0">
                     <h3 className={`font-serif text-[1.55rem] leading-tight truncate ${privacyMode ? 'privacy-blur' : ''}`}>

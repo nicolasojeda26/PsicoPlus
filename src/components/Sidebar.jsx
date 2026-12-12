@@ -83,6 +83,7 @@ export const Sidebar = ({
     return (
       <button
         key={item.id}
+        data-tab={item.id}
         onClick={() => handleItemClick(item.id)}
         title={isCollapsed ? item.label : undefined}
         aria-current={isActive ? 'page' : undefined}
@@ -240,7 +241,7 @@ export const Sidebar = ({
           {!isCollapsed && (
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate">{config?.nombre || 'Lic. Profesional'}</p>
-              <p className="text-[11.5px] text-slate-500 truncate">{config?.matriculaProvincial || 'M.P. 1842'}</p>
+              <p className="text-[11.5px] text-slate-500 truncate">{config?.matriculaProvincial || ''}</p>
             </div>
           )}
           {!isCollapsed && onLogout && (
