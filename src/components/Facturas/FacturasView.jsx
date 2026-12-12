@@ -19,7 +19,7 @@ import {
   FileCheck,
   Ban
 } from 'lucide-react';
-import { periodoLabel } from '../../lib/dates';
+import { periodoLabel, todayISO, toISODate, addDaysISO } from '../../lib/dates';
 import { generateFacturaPDF } from '../../services/pdfGenerator';
 import { generateWhatsappLink, createFacturaNotificationMessage } from '../../services/whatsapp';
 import { 
@@ -65,16 +65,16 @@ export const FacturasView = ({
   const [formPacienteId, setFormPacienteId] = useState('');
   const [formPacienteNombre, setFormPacienteNombre] = useState('');
   const [formPacienteDni, setFormPacienteDni] = useState('');
-  const [formPacienteDomicilio, setFormPacienteDomicilio] = useState('Corrientes Capital');
+  const [formPacienteDomicilio, setFormPacienteDomicilio] = useState('');
   const [formObraSocialId, setFormObraSocialId] = useState('osde');
   const [formNumeroAfiliado, setFormNumeroAfiliado] = useState('');
   const [formTipoComprobante, setFormTipoComprobante] = useState('Factura C');
   const [formNumeroFactura, setFormNumeroFactura] = useState('');
-  const [formFechaEmision, setFormFechaEmision] = useState(() => new Date().toISOString().split('T')[0]);
+  const [formFechaEmision, setFormFechaEmision] = useState(todayISO);
   const [formPeriodo, setFormPeriodo] = useState(periodoLabel());
-  const [formFechaServicioDesde, setFormFechaServicioDesde] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
-  const [formFechaServicioHasta, setFormFechaServicioHasta] = useState(() => new Date().toISOString().split('T')[0]);
-  const [formFechaVencimientoPago, setFormFechaVencimientoPago] = useState(() => new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0]);
+  const [formFechaServicioDesde, setFormFechaServicioDesde] = useState(() => toISODate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  const [formFechaServicioHasta, setFormFechaServicioHasta] = useState(todayISO);
+  const [formFechaVencimientoPago, setFormFechaVencimientoPago] = useState(() => addDaysISO(10));
   const [formCondicionVenta, setFormCondicionVenta] = useState('Transferencia Bancaria');
   const [formCondicionIvaReceptor, setFormCondicionIvaReceptor] = useState('Consumidor Final');
   const [formEstado, setFormEstado] = useState('Cobrada');
@@ -198,25 +198,26 @@ export const FacturasView = ({
     return matchSearch && matchTipo && matchEstado && matchOs;
   });
 
-  // Próximo número de factura
+  // Próximo número interno (borradores sin CAE): sigue la numeración del punto de venta configurado.
+  // Los comprobantes autorizados toman el número que asigna ARCA.
   const getNextFacturaNumber = () => {
-    if (!facturas.length) return '0001-00000146';
+    const pv = String(config.puntoVenta || '1').replace(/\D/g, '').padStart(4, '0').slice(-4);
     const lastNum = facturas.reduce((max, f) => {
-      const match = (f.numeroFactura || '').match(/\d+$/);
-      if (match) {
-        const num = parseInt(match[0], 10);
+      const match = String(f.numeroFactura || '').match(/^(\d+)-(\d+)$/);
+      if (match && match[1].padStart(4, '0').slice(-4) === pv) {
+        const num = parseInt(match[2], 10);
         return num > max ? num : max;
       }
       return max;
-    }, 145);
-    return `0001-${String(lastNum + 1).padStart(8, '0')}`;
+    }, 0);
+    return `${pv}-${String(lastNum + 1).padStart(8, '0')}`;
   };
 
   const handleOpenNuevo = (preselected = null) => {
     setEditingFactura(null);
     const nextNum = getNextFacturaNumber();
     setFormNumeroFactura(nextNum);
-    setFormFechaEmision(new Date().toISOString().split('T')[0]);
+    setFormFechaEmision(todayISO());
     setFormPeriodo(periodoLabel());
     setFormTipoComprobante('Factura C');
     setFormCondicionVenta('Transferencia Bancaria');
@@ -679,7 +680,7 @@ export const FacturasView = ({
       {/* Facturas Table */}
       <div className="card p-0 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="px-4 py-3">Comprobante Fiscal</th>
@@ -834,6 +835,10 @@ export const FacturasView = ({
 
                           <button
                             onClick={() => {
+                              if (factura.arcaAutorizado && factura.arcaAmbiente === 'produccion') {
+                                toast.showError('Este comprobante tiene CAE de ARCA: no se puede borrar. Para dejarlo sin efecto, anulalo con una Nota de Crédito.');
+                                return;
+                              }
                               if (confirm(`¿Eliminar la factura ${factura.numeroFactura}?`)) {
                                 onDeleteFactura(factura.id);
                               }

@@ -117,7 +117,7 @@ export const runSecurityAudit = () => {
     categoria: 'Seguridad Web',
     nombre: 'Políticas Anti-Clickjacking y Cabeceras HTTP',
     estado: 'success',
-    descripcion: 'Configurado con X-Frame-Options DENY, X-Content-Type-Options nosniff y Content Security Policy.',
+    descripcion: 'Configurado con X-Frame-Options DENY, X-Content-Type-Options nosniff, HSTS y Referrer-Policy estricta.',
     normativa: 'OWASP Top 10 A05:2021 Security Misconfiguration',
     impacto: 0
   });

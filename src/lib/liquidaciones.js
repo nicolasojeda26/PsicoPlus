@@ -1,4 +1,5 @@
 // Cálculo de liquidaciones a obras sociales a partir de los turnos atendidos en la Agenda.
+import { todayISO } from './dates.js';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MESES_LABEL = MESES.map((m) => m[0].toUpperCase() + m.slice(1));
@@ -79,7 +80,7 @@ export const armarLiquidacion = ({ obraSocial, turnos, pacientes, liquidaciones,
       obraSocialId: obraSocial.id,
       periodo,
       mes,
-      fechaPresentacion: new Date().toISOString().split('T')[0],
+      fechaPresentacion: todayISO(),
       cantidadSesiones: totalSesiones,
       arancelSesion: obraSocial.arancelSesion,
       montoBruto: totalSesiones * obraSocial.arancelSesion,

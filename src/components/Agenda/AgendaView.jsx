@@ -5,21 +5,14 @@ import {
   Clock, 
   CheckCircle2, 
   XCircle, 
-  AlertCircle, 
   MessageCircle, 
   Filter, 
-  Building2, 
-  MapPin, 
-  Video, 
-  ChevronLeft, 
-  ChevronRight,
-  User,
   DollarSign,
-  FileCheck,
   Share2,
   Check
 } from 'lucide-react';
 import { todayISO } from '../../lib/dates';
+import { portalUrl } from '../../services/portalCloud';
 import { generateWhatsappLink, createReminderMessage } from '../../services/whatsapp';
 
 export const AgendaView = ({
@@ -36,7 +29,9 @@ export const AgendaView = ({
   onOpenPacienteDetalle,
   isModalOpen,
   onCloseModal,
-  onOpenNuevoTurno
+  onOpenNuevoTurno,
+  portalId = null,
+  onOpenPortal = null
 }) => {
   const [filterSede, setFilterSede] = useState(selectedSedeId || 'all');
   const [filterEstado, setFilterEstado] = useState('all');
@@ -110,6 +105,28 @@ export const AgendaView = ({
       alert('Por favor, selecciona un paciente.');
       return;
     }
+    if (formHoraFin && formHoraInicio && formHoraFin <= formHoraInicio) {
+      alert('La hora de fin tiene que ser posterior a la de inicio.');
+      return;
+    }
+
+    // Aviso de superposición: el profesional no puede estar en dos turnos a la vez (en ninguna sede).
+    if (formEstado !== 'Cancelado' && formHoraInicio) {
+      const aMin = (h) => { const [hh, mm] = String(h).split(':').map(Number); return hh * 60 + (mm || 0); };
+      const dur = Number(config?.duracionTurnoMinutos) || 45;
+      const ini = aMin(formHoraInicio);
+      const fin = formHoraFin ? aMin(formHoraFin) : ini + dur;
+      const choque = turnos.find(t => {
+        if (t.id === editingTurno?.id || t.fecha !== formFecha || t.estado === 'Cancelado' || !t.horaInicio) return false;
+        const tIni = aMin(t.horaInicio);
+        const tFin = t.horaFin ? aMin(t.horaFin) : tIni + dur;
+        return ini < tFin && tIni < fin;
+      });
+      if (choque) {
+        const quien = pacientes.find(p => p.id === choque.pacienteId)?.nombreCompleto || choque.pacienteNombre || 'otro paciente';
+        if (!confirm(`Ya hay un turno de ${quien} de ${choque.horaInicio} a ${choque.horaFin || '?'} ese día. ¿Agendar igual?`)) return;
+      }
+    }
 
     const nuevoTurnoData = {
       id: editingTurno ? editingTurno.id : `turno-${Date.now()}`,
@@ -132,8 +149,13 @@ export const AgendaView = ({
   };
 
   const handleCopyPortalLink = () => {
-    const url = `${window.location.origin}${window.location.pathname}?portal=paciente`;
-    navigator.clipboard.writeText(url);
+    // El link tiene que llevar el id de la cuenta; sin él, el paciente ve un aviso de link viejo.
+    if (!portalId) {
+      if (onOpenPortal) onOpenPortal();
+      return;
+    }
+    const url = portalUrl(portalId);
+    navigator.clipboard?.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
@@ -311,7 +333,7 @@ export const AgendaView = ({
             const waLink = pacTel ? generateWhatsappLink(
               pacTel,
               isWebRequested 
-                ? `¡Hola ${pacNombre}! Te confirmo tu turno de atención psicológica con ${config.nombre || 'la Lic. Virna Toledo'} para el día ${turno.fecha} a las ${turno.horaInicio} hs en ${sede?.nombre || 'el consultorio'}. ¡Nos vemos!`
+                ? `¡Hola ${pacNombre}! Te confirmo tu turno de atención psicológica con ${config.nombre || 'tu profesional'} para el día ${turno.fecha} a las ${turno.horaInicio} hs en ${sede?.nombre || 'el consultorio'}. ¡Nos vemos!`
                 : createReminderMessage(config.plantillaMensajeRecordatorio, {
                     pacienteNombre: pacNombre,
                     dia: turno.fecha,

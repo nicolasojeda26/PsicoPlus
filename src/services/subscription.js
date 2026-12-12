@@ -1,4 +1,5 @@
 // Servicio de gestión de suscripción y límites para PsicoPlus
+import { nsKey, SUBSCRIPTION_KEY } from './storage';
 
 export const PLANS = {
   FREE: 'free',
@@ -51,14 +52,6 @@ export const PAYMENT_INFO = {
 
 export const formatARS = (n) => `$${Number(n || 0).toLocaleString('es-AR')}`;
 
-export const PROMO_CODES = {
-  'LANZAMIENTO2026': { plan: PLANS.PRO, dias: 365, descripcion: 'Acceso PRO 1 Año Bonificado (Lanzamiento)' },
-  'COLEGIOPSICO': { plan: PLANS.PRO, dias: 180, descripcion: 'Convenio Colegio de Psicólogos (6 meses PRO)' },
-  'PROMOVIP': { plan: PLANS.PRO, dias: 365, descripcion: 'Membresía PRO VIP' },
-  'PSICOPLUSPRO': { plan: PLANS.PRO, dias: 365, descripcion: 'Código Oficial de Activación PRO' },
-  'DEMOPRO': { plan: PLANS.PRO, dias: 30, descripcion: 'Prueba PRO 30 Días' },
-};
-
 /** Suscripción permanente para cuentas con acceso total (user.fullAccess). */
 export const FULL_ACCESS_SUBSCRIPTION = {
   plan: PLANS.PRO,
@@ -71,11 +64,10 @@ export const FULL_ACCESS_SUBSCRIPTION = {
 export const getEffectiveSubscription = (user, storedSubscription) =>
   user?.fullAccess ? FULL_ACCESS_SUBSCRIPTION : storedSubscription;
 
-const STORAGE_KEY_SUB = 'psicoplus_subscription_v1';
 
 export const getSubscriptionData = () => {
   try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY_SUB));
+    const data = JSON.parse(localStorage.getItem(nsKey(SUBSCRIPTION_KEY)));
     if (data && data.plan) {
       // Check expiry if any
       if (data.expiraEn && new Date(data.expiraEn) < new Date()) {
@@ -97,32 +89,43 @@ export const getSubscriptionData = () => {
 
 export const saveSubscriptionData = (data) => {
   try {
-    localStorage.setItem(STORAGE_KEY_SUB, JSON.stringify(data));
+    localStorage.setItem(nsKey(SUBSCRIPTION_KEY), JSON.stringify(data));
   } catch (e) {
     console.error('Error al guardar suscripción:', e);
   }
 };
 
-export const activatePromoCode = (rawCode) => {
+/** Valida el código en el servidor (/api/promo) y, si es válido, activa PRO por los días del código. */
+export const activatePromoCode = async (rawCode) => {
   const code = (rawCode || '').trim().toUpperCase();
-  const promo = PROMO_CODES[code];
-  if (!promo) {
-    return { success: false, error: 'Código de activación inválido o no reconocido.' };
+  if (!code) return { success: false, error: 'Ingresá un código.' };
+
+  let r;
+  try {
+    const res = await fetch('/api/promo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    r = await res.json();
+  } catch {
+    return { success: false, error: 'No pudimos validar el código. Revisá tu conexión e intentá de nuevo.' };
   }
+  if (!r?.ok) return { success: false, error: r?.error || 'Código de activación inválido o no reconocido.' };
 
   const expiraEn = new Date();
-  expiraEn.setDate(expiraEn.getDate() + promo.dias);
+  expiraEn.setDate(expiraEn.getDate() + r.dias);
 
   const newSub = {
-    plan: promo.plan,
-    codigoAplicado: code,
-    descripcion: promo.descripcion,
+    plan: PLANS.PRO,
+    codigoAplicado: r.code,
+    descripcion: r.descripcion,
     fechaActivacion: new Date().toISOString(),
     expiraEn: expiraEn.toISOString(),
   };
 
   saveSubscriptionData(newSub);
-  return { success: true, subscription: newSub, promo };
+  return { success: true, subscription: newSub, promo: { descripcion: r.descripcion } };
 };
 
 export const switchPlanDirectly = (planName) => {

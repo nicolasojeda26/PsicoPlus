@@ -44,3 +44,16 @@ El perfil profesional, los datos de facturación, las sedes, los aranceles de ob
 
 Las cuentas que existían solo en un navegador se suben a la nube la primera vez que se inicia sesión. El certificado de ARCA sigue guardándose solo en el dispositivo.
 
+## Datos por cuenta
+
+Pacientes, turnos, facturas, liquidaciones, configuración, plan y certificado de ARCA se guardan en el navegador **separados por cuenta** (y la demo en su propio espacio). Si dos profesionales usan el mismo navegador, o alguien abre la demo después de cerrar sesión, no ve los datos de otra cuenta. Una cuenta nueva empieza vacía. Los datos guardados antes de este cambio pasan a la primera cuenta real que inicia sesión en ese navegador (salvo que sean los datos de ejemplo de la demo).
+
+## Códigos promocionales
+
+Se validan en el servidor (`/api/promo`), así no quedan a la vista en el JavaScript público. Para cambiarlos sin tocar código, cargá en Vercel la variable `PROMO_CODES` con un JSON, por ejemplo:
+
+```
+PROMO_CODES={"COLEGIOPSICO":{"dias":180,"descripcion":"Convenio Colegio (6 meses PRO)"}}
+```
+
+Si no está cargada, se usan los códigos de `server/promo.js`.

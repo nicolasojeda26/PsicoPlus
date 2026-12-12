@@ -10,8 +10,6 @@ import {
   CheckCircle2, 
   AlertTriangle, 
   RefreshCw, 
-  ExternalLink,
-  Download,
   Check
 } from 'lucide-react';
 import { runSecurityAudit } from '../../services/securityService';
@@ -32,22 +30,6 @@ export const LegalModal = ({
   });
   const toast = useToast();
 
-  useEffect(() => {
-    if (initialTab) setActiveTab(initialTab);
-  }, [initialTab]);
-
-  useEffect(() => {
-    if (isOpen) {
-      handleRunAudit();
-      const savedPrefs = localStorage.getItem('psicoplus_cookie_prefs');
-      if (savedPrefs) {
-        try {
-          setCookiePrefs(JSON.parse(savedPrefs));
-        } catch (e) {}
-      }
-    }
-  }, [isOpen]);
-
   const handleRunAudit = () => {
     setIsAuditing(true);
     setTimeout(() => {
@@ -55,6 +37,18 @@ export const LegalModal = ({
       setIsAuditing(false);
     }, 450);
   };
+
+  // Al abrir, muestra la pestaña pedida (aunque antes se haya navegado a otra) y carga las preferencias.
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialTab) setActiveTab(initialTab);
+    handleRunAudit();
+    try {
+      const savedPrefs = localStorage.getItem('psicoplus_cookie_prefs');
+      if (savedPrefs) setCookiePrefs(JSON.parse(savedPrefs));
+    } catch { /* preferencias ilegibles: se usan las por defecto */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialTab]);
 
   const handleSaveCookiePrefs = () => {
     localStorage.setItem('psicoplus_cookie_consent', 'custom');

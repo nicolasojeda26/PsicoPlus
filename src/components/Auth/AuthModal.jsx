@@ -9,7 +9,6 @@ import {
   Building2, 
   Phone, 
   ArrowRight, 
-  CheckCircle2, 
   Sparkles,
   PlayCircle
 } from 'lucide-react';

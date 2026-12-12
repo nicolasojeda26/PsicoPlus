@@ -5,7 +5,9 @@ import {
   INITIAL_TURNOS,
   INITIAL_LIQUIDACIONES,
   INITIAL_FACTURAS,
-  INITIAL_CONFIG_PROFESIONAL
+  INITIAL_CONFIG_PROFESIONAL,
+  BLANK_CONFIG_PROFESIONAL,
+  BLANK_SEDES,
 } from '../data/initialData';
 
 const STORAGE_KEYS = {
@@ -17,6 +19,86 @@ const STORAGE_KEYS = {
   FACTURAS: 'psicoplus_facturas_v1',
   CONFIG: 'psicoplus_config_v1',
   THEME: 'psicoplus_theme_v1',
+};
+
+// ---------- Datos separados por cuenta ----------
+// Cada cuenta (y la demo) guarda sus pacientes, turnos, facturas, configuración, plan y certificado
+// de ARCA bajo su propio espacio. Así dos profesionales que usan el mismo navegador, o alguien que
+// abre la demo después de cerrar sesión, nunca ven los datos clínicos de otra cuenta.
+
+export const SUBSCRIPTION_KEY = 'psicoplus_subscription_v1';
+export const ARCA_CRED_KEY = 'psicoplus_arca_cred_v1';
+export const ARCA_TA_KEY = 'psicoplus_arca_ta_v1';
+
+const DATOS_POR_CUENTA = new Set([
+  STORAGE_KEYS.SEDES,
+  STORAGE_KEYS.OBRAS_SOCIALES,
+  STORAGE_KEYS.PACIENTES,
+  STORAGE_KEYS.TURNOS,
+  STORAGE_KEYS.LIQUIDACIONES,
+  STORAGE_KEYS.FACTURAS,
+  STORAGE_KEYS.CONFIG,
+  SUBSCRIPTION_KEY,
+  ARCA_CRED_KEY,
+  ARCA_TA_KEY,
+]);
+
+const LEGACY_CLAIM_KEY = 'psicoplus_legacy_claimed_v1';
+// La cuenta original de la Lic. Toledo: sus datos previos (sin espacio por cuenta) son suyos.
+const CUENTA_ORIGINAL_ID = 'user-virna-full';
+
+export const DEMO_NAMESPACE = 'demo';
+
+let espacioActivo = DEMO_NAMESPACE;
+
+/** Espacio de datos de un usuario: 'demo' para la demo, su id para las cuentas reales. */
+export const namespaceFor = (user) => (!user || user.isDemo || !user.id ? DEMO_NAMESPACE : String(user.id));
+
+export const getDataNamespace = () => espacioActivo;
+
+/** Clave real en localStorage para un dato de la cuenta activa. */
+export const nsKey = (key) => (DATOS_POR_CUENTA.has(key) ? `${key}::${espacioActivo}` : key);
+
+const leerJSON = (key) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? null : JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Antes los datos se guardaban sin separar por cuenta. La primera cuenta real que entra en este
+ * navegador se queda con ellos (si no son los datos de ejemplo de la demo). No se borran los
+ * originales, por seguridad: solo dejan de leerse.
+ */
+const reclamarDatosAnteriores = (ns) => {
+  try {
+    if (ns === DEMO_NAMESPACE) return;
+    if (localStorage.getItem(`${STORAGE_KEYS.CONFIG}::${ns}`) !== null) return; // ya tiene datos propios
+    if (localStorage.getItem(LEGACY_CLAIM_KEY)) return;
+    if (localStorage.getItem(STORAGE_KEYS.PACIENTES) === null && localStorage.getItem(STORAGE_KEYS.CONFIG) === null) return;
+
+    const configVieja = leerJSON(STORAGE_KEYS.CONFIG);
+    const esDemo = !configVieja || configVieja.cuit === INITIAL_CONFIG_PROFESIONAL.cuit;
+    if (esDemo && ns !== CUENTA_ORIGINAL_ID) return;
+
+    for (const key of DATOS_POR_CUENTA) {
+      const valor = localStorage.getItem(key);
+      if (valor !== null) localStorage.setItem(`${key}::${ns}`, valor);
+    }
+    localStorage.setItem(LEGACY_CLAIM_KEY, ns);
+  } catch (error) {
+    console.error('No se pudieron migrar los datos anteriores:', error);
+  }
+};
+
+/** Activa el espacio de datos del usuario (llamar antes de leer o guardar sus datos). */
+export const setDataNamespace = (user) => {
+  espacioActivo = namespaceFor(user);
+  reclamarDatosAnteriores(espacioActivo);
+  return espacioActivo;
 };
 
 // Suma al catálogo guardado (en el navegador o en la cuenta) las obras sociales nuevas del sistema,
@@ -33,41 +115,44 @@ export const completarObrasSociales = (guardadas) => {
   ];
 };
 
+const valoresIniciales = () => {
+  const demo = espacioActivo === DEMO_NAMESPACE;
+  return {
+    sedes: demo ? INITIAL_SEDES : BLANK_SEDES,
+    pacientes: demo ? INITIAL_PACIENTES : [],
+    turnos: demo ? INITIAL_TURNOS : [],
+    liquidaciones: demo ? INITIAL_LIQUIDACIONES : [],
+    facturas: demo ? INITIAL_FACTURAS : [],
+    config: demo ? INITIAL_CONFIG_PROFESIONAL : BLANK_CONFIG_PROFESIONAL,
+  };
+};
+
+const comoLista = (v, porDefecto) => (Array.isArray(v) ? v : porDefecto);
+
 export const getStoredData = () => {
+  const base = valoresIniciales();
+  let theme = 'light';
   try {
-    const sedes = JSON.parse(localStorage.getItem(STORAGE_KEYS.SEDES)) || INITIAL_SEDES;
-    const obrasSociales = completarObrasSociales(JSON.parse(localStorage.getItem(STORAGE_KEYS.OBRAS_SOCIALES)));
-    const pacientes = JSON.parse(localStorage.getItem(STORAGE_KEYS.PACIENTES)) || INITIAL_PACIENTES;
-    const turnos = JSON.parse(localStorage.getItem(STORAGE_KEYS.TURNOS)) || INITIAL_TURNOS;
-    const liquidaciones = JSON.parse(localStorage.getItem(STORAGE_KEYS.LIQUIDACIONES)) || INITIAL_LIQUIDACIONES;
-    const facturas = JSON.parse(localStorage.getItem(STORAGE_KEYS.FACTURAS)) || INITIAL_FACTURAS;
-    let config = JSON.parse(localStorage.getItem(STORAGE_KEYS.CONFIG)) || INITIAL_CONFIG_PROFESIONAL;
-    if (config.nombre === 'Lic. Florencia Romero') {
-      config = { ...config, ...INITIAL_CONFIG_PROFESIONAL };
-      localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(config));
-    }
-    const theme = localStorage.getItem(STORAGE_KEYS.THEME) || 'light';
+    theme = localStorage.getItem(STORAGE_KEYS.THEME) || 'light';
+    const sedes = comoLista(leerJSON(nsKey(STORAGE_KEYS.SEDES)), base.sedes);
+    const obrasSociales = completarObrasSociales(leerJSON(nsKey(STORAGE_KEYS.OBRAS_SOCIALES)));
+    const pacientes = comoLista(leerJSON(nsKey(STORAGE_KEYS.PACIENTES)), base.pacientes);
+    const turnos = comoLista(leerJSON(nsKey(STORAGE_KEYS.TURNOS)), base.turnos);
+    const liquidaciones = comoLista(leerJSON(nsKey(STORAGE_KEYS.LIQUIDACIONES)), base.liquidaciones);
+    const facturas = comoLista(leerJSON(nsKey(STORAGE_KEYS.FACTURAS)), base.facturas);
+    const guardada = leerJSON(nsKey(STORAGE_KEYS.CONFIG));
+    const config = guardada && typeof guardada === 'object' ? { ...base.config, ...guardada } : base.config;
 
     return { sedes, obrasSociales, pacientes, turnos, liquidaciones, facturas, config, theme };
   } catch (error) {
     console.error('Error loading data from localStorage:', error);
-    return {
-      sedes: INITIAL_SEDES,
-      obrasSociales: INITIAL_OBRAS_SOCIALES,
-      pacientes: INITIAL_PACIENTES,
-      turnos: INITIAL_TURNOS,
-      liquidaciones: INITIAL_LIQUIDACIONES,
-      facturas: INITIAL_FACTURAS,
-      config: INITIAL_CONFIG_PROFESIONAL,
-      theme: 'light',
-    };
-
+    return { ...base, obrasSociales: INITIAL_OBRAS_SOCIALES, theme };
   }
 };
 
 export const saveToStorage = (key, data) => {
   try {
-    localStorage.setItem(key, typeof data === 'string' ? data : JSON.stringify(data));
+    localStorage.setItem(nsKey(key), typeof data === 'string' ? data : JSON.stringify(data));
   } catch (error) {
     console.error(`Error saving ${key} to localStorage:`, error);
   }
@@ -78,21 +163,41 @@ export const exportFullBackup = () => {
   const blob = new Blob([JSON.stringify(fullData, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  const dateStr = new Date().toISOString().split('T')[0];
+  const d = new Date();
+  const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   link.href = url;
   link.download = `PsicoPlus_Backup_${dateStr}.json`;
   link.click();
   URL.revokeObjectURL(url);
 };
 
-export const resetToDemoData = () => {
-  localStorage.setItem(STORAGE_KEYS.SEDES, JSON.stringify(INITIAL_SEDES));
-  localStorage.setItem(STORAGE_KEYS.OBRAS_SOCIALES, JSON.stringify(INITIAL_OBRAS_SOCIALES));
-  localStorage.setItem(STORAGE_KEYS.PACIENTES, JSON.stringify(INITIAL_PACIENTES));
-  localStorage.setItem(STORAGE_KEYS.TURNOS, JSON.stringify(INITIAL_TURNOS));
-  localStorage.setItem(STORAGE_KEYS.LIQUIDACIONES, JSON.stringify(INITIAL_LIQUIDACIONES));
-  localStorage.setItem(STORAGE_KEYS.FACTURAS, JSON.stringify(INITIAL_FACTURAS));
-  localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(INITIAL_CONFIG_PROFESIONAL));
-  window.location.reload();
+/** Restaura una copia de seguridad en la cuenta activa. Devuelve false si el archivo no es válido. */
+export const restoreBackup = (parsed) => {
+  if (!parsed || !Array.isArray(parsed.pacientes) || !Array.isArray(parsed.turnos)) return false;
+  const pares = [
+    [STORAGE_KEYS.SEDES, parsed.sedes],
+    [STORAGE_KEYS.OBRAS_SOCIALES, parsed.obrasSociales],
+    [STORAGE_KEYS.PACIENTES, parsed.pacientes],
+    [STORAGE_KEYS.TURNOS, parsed.turnos],
+    [STORAGE_KEYS.LIQUIDACIONES, parsed.liquidaciones],
+    [STORAGE_KEYS.FACTURAS, parsed.facturas],
+    [STORAGE_KEYS.CONFIG, parsed.config],
+  ];
+  for (const [key, valor] of pares) {
+    if (valor !== undefined && valor !== null) saveToStorage(key, valor);
+  }
+  return true;
 };
 
+/** Vuelve la demo a sus datos de ejemplo. Solo actúa sobre el espacio de la demo. */
+export const resetToDemoData = () => {
+  if (espacioActivo !== DEMO_NAMESPACE) return;
+  saveToStorage(STORAGE_KEYS.SEDES, INITIAL_SEDES);
+  saveToStorage(STORAGE_KEYS.OBRAS_SOCIALES, INITIAL_OBRAS_SOCIALES);
+  saveToStorage(STORAGE_KEYS.PACIENTES, INITIAL_PACIENTES);
+  saveToStorage(STORAGE_KEYS.TURNOS, INITIAL_TURNOS);
+  saveToStorage(STORAGE_KEYS.LIQUIDACIONES, INITIAL_LIQUIDACIONES);
+  saveToStorage(STORAGE_KEYS.FACTURAS, INITIAL_FACTURAS);
+  saveToStorage(STORAGE_KEYS.CONFIG, INITIAL_CONFIG_PROFESIONAL);
+  window.location.reload();
+};

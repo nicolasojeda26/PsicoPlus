@@ -114,3 +114,41 @@ export const proximasFechas = (sede, cantidad = 6, desde = new Date()) => {
 };
 
 export const finDeTurno = (hora, duracion = 45) => aHora(aMin(hora) + (Number(duracion) > 0 ? Number(duracion) : 45));
+
+// ---------- Solicitudes que llegan desde el link público ----------
+// Cualquiera con el link puede enviar una solicitud, así que antes de sumarla a la agenda se
+// conservan solo los campos esperados, con tipos y largos acotados, y siempre en estado
+// "Solicitado (Web)" (nadie puede mandar un turno ya "Atendido" o "Cobrado").
+
+const texto = (v, max = 120) => (typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' ? String(v).slice(0, max) : '');
+const esFecha = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const esHora = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+export const sanitizarSolicitud = (turno, solicitudId = '') => {
+  if (!turno || typeof turno !== 'object') return null;
+  if (!esFecha(turno.fecha) || !esHora(turno.horaInicio)) return null;
+  const nombre = texto(turno.pacienteNombre, 80).trim();
+  if (!nombre) return null;
+  const sufijo = texto(solicitudId, 60).replace(/[^a-zA-Z0-9-]/g, '') || `${Date.now()}`;
+  const coseguro = Number(turno.coseguroMonto);
+  return {
+    id: `turno-web-${sufijo}`,
+    pacienteId: `pac-web-${sufijo}`,
+    pacienteNombre: nombre,
+    pacienteTelefono: texto(turno.pacienteTelefono, 30),
+    pacienteDni: texto(turno.pacienteDni, 15),
+    pacienteEmail: texto(turno.pacienteEmail, 120),
+    pacienteObraSocial: texto(turno.pacienteObraSocial, 80),
+    numeroAfiliado: texto(turno.numeroAfiliado, 40),
+    fecha: turno.fecha,
+    horaInicio: turno.horaInicio,
+    horaFin: esHora(turno.horaFin) ? turno.horaFin : finDeTurno(turno.horaInicio),
+    sedeId: texto(turno.sedeId, 60),
+    modalidad: turno.modalidad === 'Online' ? 'Online' : 'Presencial',
+    estado: 'Solicitado (Web)',
+    coseguroMonto: Number.isFinite(coseguro) && coseguro >= 0 && coseguro < 10_000_000 ? coseguro : 0,
+    coseguroEstado: 'Pendiente',
+    medioPago: 'A convenir',
+    notas: texto(turno.notas, 600),
+  };
+};

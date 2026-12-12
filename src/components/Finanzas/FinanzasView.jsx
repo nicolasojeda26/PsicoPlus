@@ -1,18 +1,15 @@
 import React, { useState } from 'react';
+import { descargarCSV } from '../../lib/csv';
+import { todayISO } from '../../lib/dates';
 import { 
   Wallet, 
   TrendingUp, 
   DollarSign, 
   CreditCard, 
   Building2, 
-  MapPin, 
-  Video, 
   CheckCircle2, 
   Clock, 
-  Calendar,
   Filter,
-  BarChart3,
-  PieChart
 } from 'lucide-react';
 
 import { ProBadge } from '../Common/ProBadge';
@@ -74,6 +71,44 @@ export const FinanzasView = ({
     return matchesMedio && matchesSede && t.coseguroMonto > 0;
   });
 
+  const handleExportar = () => {
+    const filas = [
+      ['Balance PsicoPlus', new Date().toLocaleDateString('es-AR')],
+      [],
+      ['Resumen'],
+      ['Coseguros cobrados', totalCosegurosCobrados],
+      ['Coseguros pendientes', totalCosegurosPendientes],
+      ['Obras sociales cobradas', totalOSCobrado],
+      ['Obras sociales en trámite', totalOSLiquidando],
+      [],
+      ['Coseguros y cobros por turno'],
+      ['Fecha', 'Hora', 'Paciente', 'Sede', 'Medio de pago', 'Estado', 'Monto'],
+      ...filteredTransacciones
+        .slice()
+        .sort((a, b) => `${a.fecha}${a.horaInicio}`.localeCompare(`${b.fecha}${b.horaInicio}`))
+        .map(t => [
+          t.fecha,
+          t.horaInicio,
+          getPacienteById(t.pacienteId)?.nombreCompleto || t.pacienteNombre || '',
+          getSedeById(t.sedeId)?.nombre || '',
+          t.medioPago || '',
+          t.coseguroEstado || '',
+          Number(t.coseguroMonto) || 0,
+        ]),
+      [],
+      ['Liquidaciones de obras sociales'],
+      ['Obra social', 'Período', 'Sesiones', 'Estado', 'Monto bruto'],
+      ...liquidaciones.map(l => [
+        l.obraSocialNombre || obrasSociales.find(o => o.id === l.obraSocialId)?.nombre || '',
+        l.periodo || '',
+        l.cantidadSesiones ?? '',
+        l.estado || '',
+        Number(l.montoBruto) || 0,
+      ]),
+    ];
+    descargarCSV(`PsicoPlus_Balance_${todayISO()}.csv`, filas);
+  };
+
   return (
     <div className="space-y-5 animate-fade-in">
       
@@ -103,11 +138,11 @@ export const FinanzasView = ({
               }
               return;
             }
-            alert('Generando reporte financiero en formato Excel...');
+            handleExportar();
           }}
           className="btn btn-secondary text-xs flex items-center gap-1.5 shadow-xs self-start md:self-auto"
         >
-          <span>Exportar Balance (Excel)</span>
+          <span>Exportar Balance (Excel/CSV)</span>
           {subscription?.plan !== 'pro' && <ProBadge size="xs" text="PRO" />}
         </button>
       </div>
@@ -177,7 +212,7 @@ export const FinanzasView = ({
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
               <Building2 size={16} className="text-emerald-600 dark:text-emerald-400" />
-              <span>Rendimiento por Sede (Corrientes)</span>
+              <span>Rendimiento por Sede</span>
             </h3>
           </div>
 

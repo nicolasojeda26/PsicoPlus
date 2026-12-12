@@ -3,26 +3,15 @@ import {
   Users, 
   Search, 
   Plus, 
-  Phone, 
-  Mail, 
-  ShieldAlert, 
-  CheckCircle2, 
   FileText, 
-  Clock, 
-  Calendar, 
-  MessageCircle, 
-  Building2, 
-  Lock, 
   XCircle, 
   Edit3, 
   Trash2, 
   Download, 
-  AlertTriangle, 
   Receipt
 } from 'lucide-react';
 import { todayISO } from '../../lib/dates';
 import { generateConstanciaPDF } from '../../services/pdfGenerator';
-import { generateWhatsappLink, createOrderAlertMessage } from '../../services/whatsapp';
 
 export const PacientesView = ({
   sedes,
@@ -49,7 +38,7 @@ export const PacientesView = ({
   const [activeDrawerTab, setActiveDrawerTab] = useState('datos'); // datos, evoluciones, constancias
 
   // Estado para constancia personalizada
-  const [constanciaFecha, setConstanciaFecha] = useState(new Date().toISOString().split('T')[0]);
+  const [constanciaFecha, setConstanciaFecha] = useState(todayISO);
   const [constanciaHora, setConstanciaHora] = useState('16:00');
   const [constanciaSedeId, setConstanciaSedeId] = useState('sede-centro');
 
@@ -96,9 +85,9 @@ export const PacientesView = ({
   const filteredPacientes = pacientes.filter(p => {
     const term = searchTerm.toLowerCase();
     const matchesSearch = 
-      p.nombreCompleto.toLowerCase().includes(term) ||
-      p.dni?.toLowerCase().includes(term) ||
-      p.numeroAfiliado?.toLowerCase().includes(term);
+      String(p.nombreCompleto || '').toLowerCase().includes(term) ||
+      String(p.dni || '').toLowerCase().includes(term) ||
+      String(p.numeroAfiliado || '').toLowerCase().includes(term);
     const matchesOS = filterOS === 'all' || p.obraSocialId === filterOS;
     const matchesSede = filterSede === 'all' || p.sedeHabitualId === filterSede;
     return matchesSearch && matchesOS && matchesSede;
@@ -268,7 +257,7 @@ export const PacientesView = ({
           const restantes = (pac.sesionesAutorizadas || 10) - (pac.sesionesConsumidas || 0);
           const isAlerta = pac.obraSocialId !== 'particular' && restantes <= 2;
           const evoCount = pac.evoluciones?.length || 0;
-          const initials = pac.nombreCompleto.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+          const initials = String(pac.nombreCompleto || '?').split(' ').map(n => n[0] || '').join('').substring(0, 2).toUpperCase();
 
           return (
             <div 
@@ -639,7 +628,7 @@ export const PacientesView = ({
                       Constancia Oficial de Asistencia a Sesión
                     </h4>
                     <p className="text-[12px] text-slate-500">
-                      Membretado con Matrícula Provincial (M.P. {config.matriculaProvincial || '1842'}).
+                      Membretado con tu matrícula{config.matriculaProvincial ? ` (${config.matriculaProvincial})` : ''}.
                     </p>
                   </div>
                 </div>

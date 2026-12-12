@@ -6,26 +6,17 @@ import {
   MapPin, 
   Video, 
   Building2, 
-  User, 
-  Phone, 
-  Mail, 
-  ShieldCheck, 
   CheckCircle2, 
   ChevronRight, 
   ChevronLeft, 
   Sparkles, 
-  Share2, 
   Copy, 
   MessageCircle, 
-  CalendarDays,
-  ExternalLink,
-  Award,
-  ArrowRight,
   AlertCircle,
   XCircle,
   Check
 } from 'lucide-react';
-import { generateWhatsappLink, formatArgentinaPhoneForWhatsapp } from '../../services/whatsapp';
+import { generateWhatsappLink } from '../../services/whatsapp';
 import { generarSlots, proximasFechas, horarioDeSede, describirHorario, atiendeEseDia, finDeTurno } from '../../lib/agendaPortal';
 import { portalUrl } from '../../services/portalCloud';
 import { parseISODate } from '../../lib/dates';
@@ -104,7 +95,7 @@ export const PortalTurnosView = ({
   const handleShareWhatsapp = () => {
     if (necesitaConectar) { onConnectAccount(); return; }
     const url = portalUrl(portalId);
-    const msg = `¡Hola! Te comparto el enlace para solicitar tu turno de psicología online con ${config.nombre || 'la Lic. Virna Toledo'}: ${url}`;
+    const msg = `¡Hola! Te comparto el enlace para solicitar tu turno de psicología online con ${config.nombre || 'tu profesional'}: ${url}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -234,7 +225,7 @@ export const PortalTurnosView = ({
                   const pacOs = turno.pacienteObraSocial || 'Particular';
                   const waConfirmLink = pacTel ? generateWhatsappLink(
                     pacTel,
-                    `¡Hola ${pacNombre}! Te confirmo tu turno de atención psicológica con ${config.nombre || 'la Lic. Virna Toledo'} para el día ${turno.fecha} a las ${turno.horaInicio} hs. ¡Nos vemos!`
+                    `¡Hola ${pacNombre}! Te confirmo tu turno de atención psicológica con ${config.nombre || 'tu profesional'} para el día ${turno.fecha} a las ${turno.horaInicio} hs. ¡Nos vemos!`
                   ) : '#';
 
                   return (
@@ -318,7 +309,7 @@ export const PortalTurnosView = ({
             </h1>
 
             <p className="text-emerald-200 text-[13px] font-medium mt-1">
-              {config.titulo || 'Licenciada en Psicología'} • {config.matriculaProvincial || 'M.P. 1842'}
+              {config.titulo || 'Lic. en Psicología'}{config.matriculaProvincial ? ` • ${config.matriculaProvincial}` : ''}
             </p>
             <p className="text-emerald-100/80 text-[14px] mt-3 max-w-sm mx-auto leading-relaxed">
               {config.portalMensajeBienvenida || 'Solicitá tu turno en simples pasos. Seleccioná modalidad, fecha y completá tus datos.'}
@@ -355,7 +346,7 @@ export const PortalTurnosView = ({
               <div className="text-center max-w-md mx-auto mb-4">
                 <h2 className="text-base font-semibold text-slate-900 dark:text-white">Paso 1: Elegí la Modalidad de Atención</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Podés atenderte presencialmente en Corrientes o de forma 100% online.
+                  Elegí la sede o modalidad que mejor te quede.
                 </p>
               </div>
 
@@ -686,7 +677,7 @@ export const PortalTurnosView = ({
                   ¡Turno Solicitado con Éxito!
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Tu solicitud fue registrada en el sistema de la Lic. Virna Toledo.
+                  Tu solicitud fue registrada en el sistema de {config.nombre || 'tu profesional'}.
                 </p>
               </div>
 

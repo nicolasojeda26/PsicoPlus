@@ -5,10 +5,6 @@ import {
   Download, 
   CheckCircle2, 
   Clock, 
-  DollarSign, 
-  Building, 
-  AlertCircle, 
-  Calendar, 
   XCircle,
   FileSpreadsheet,
   Award,
@@ -141,11 +137,11 @@ export const LiquidacionesView = ({
             <span>Obras Sociales & Liquidaciones</span>
           </h2>
           <p className="text-[14px] text-slate-500 dark:text-slate-400 mt-2 max-w-2xl">
-            Generación de planillas mensuales para presentar al Colegio de Psicólogos de Corrientes o mutuales.
+            Planillas mensuales para presentar ante el Colegio de Psicólogos, obras sociales o mutuales.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
           <button 
             onClick={() => {
               const isPro = subscription?.plan === 'pro';
@@ -410,7 +406,7 @@ export const LiquidacionesView = ({
                   rows={2}
                   value={observaciones}
                   onChange={(e) => setObservaciones(e.target.value)}
-                  placeholder="Ej: Presentación ante el Colegio de Psicólogos de Corrientes..."
+                  placeholder="Ej: Presentación ante el Colegio de Psicólogos..."
                   className="input-field text-xs"
                 />
               </div>

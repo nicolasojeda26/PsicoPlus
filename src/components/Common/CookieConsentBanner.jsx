@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Cookie, ShieldCheck, Check, Settings, X } from 'lucide-react';
+import { Cookie, Check, Settings, X } from 'lucide-react';
 
 export const CookieConsentBanner = ({ onOpenLegal }) => {
   const [isVisible, setIsVisible] = useState(false);
@@ -40,7 +40,7 @@ export const CookieConsentBanner = ({ onOpenLegal }) => {
   if (!isVisible) return null;
 
   return (
-    <div role="dialog" aria-label="Preferencias de privacidad" className="fixed bottom-3 sm:bottom-5 left-3 sm:left-5 right-3 sm:right-auto sm:max-w-[380px] z-40 animate-fade-in">
+    <div role="dialog" aria-label="Preferencias de privacidad" className="fixed bottom-24 md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 sm:max-w-[380px] z-40 animate-fade-in">
       <div className="p-4 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-main)] shadow-[var(--shadow-pop)]">
         <div className="flex items-start gap-3">
           <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 grid place-items-center flex-shrink-0">

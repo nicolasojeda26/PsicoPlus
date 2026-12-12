@@ -26,13 +26,13 @@ export const generateConstanciaPDF = ({ paciente, turno, config, sede }) => {
   doc.setTextColor(...darkColor);
   doc.setFontSize(12);
   doc.setFont('helvetica', 'bold');
-  doc.text(config.nombre || 'Lic. Virna Toledo', 20, 38);
+  doc.text(config.nombre || 'Profesional', 20, 38);
 
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...grayColor);
-  doc.text(`${config.titulo || 'Licenciada en Psicología'} | ${config.matriculaProvincial || 'M.P. 1842'}`, 20, 44);
-  doc.text(`${config.colegio || 'Colegio de Psicólogos de Corrientes'} | CUIT: ${config.cuit || 'S/D'}`, 20, 49);
+  doc.text([config.titulo || 'Lic. en Psicología', config.matriculaProvincial].filter(Boolean).join(' | '), 20, 44);
+  doc.text(`${config.colegio || 'Colegio de Psicólogos'} | CUIT: ${config.cuit || 'S/D'}`, 20, 49);
   doc.text(`Contacto: ${config.telefono || ''} | ${config.email || ''}`, 20, 54);
 
   // Divider
@@ -51,9 +51,9 @@ export const generateConstanciaPDF = ({ paciente, turno, config, sede }) => {
     year: 'numeric'
   });
 
-  doc.text(`Corrientes Capital, ${fechaHoy}`, 190, 68, { align: 'right' });
+  doc.text(fechaHoy, 190, 68, { align: 'right' });
 
-  const textoCuerpo = `Por medio de la presente, la profesional que suscribe hace constar que el/la paciente ${paciente.nombreCompleto}, DNI Nº ${paciente.dni || '..........'}, asistió a sesión de atención psicológica el día ${turno?.fecha || '....................'} en el horario de ${turno?.horaInicio || '..........'} hs en ${sede?.nombre || 'el consultorio profesional'}.`;
+  const textoCuerpo = `Por medio de la presente, quien suscribe hace constar que el/la paciente ${paciente.nombreCompleto}, DNI Nº ${paciente.dni || '..........'}, asistió a sesión de atención psicológica el día ${turno?.fecha || '....................'} en el horario de ${turno?.horaInicio || '..........'} hs en ${sede?.nombre || 'el consultorio profesional'}.`;
 
   const splitText = doc.splitTextToSize(textoCuerpo, 170);
   doc.text(splitText, 20, 85);
@@ -65,19 +65,19 @@ export const generateConstanciaPDF = ({ paciente, turno, config, sede }) => {
   doc.line(115, 175, 185, 175);
   doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
-  doc.text(config.nombre || 'Lic. Virna Toledo', 150, 182, { align: 'center' });
+  doc.text(config.nombre || 'Profesional', 150, 182, { align: 'center' });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(...grayColor);
-  doc.text(config.matriculaProvincial || 'M.P. 1842', 150, 187, { align: 'center' });
-  doc.text(config.colegio || 'Colegio de Psicólogos de Corrientes', 150, 192, { align: 'center' });
+  doc.text(config.matriculaProvincial || '', 150, 187, { align: 'center' });
+  doc.text(config.colegio || '', 150, 192, { align: 'center' });
 
   // Footer note
   doc.setFontSize(8);
   doc.setTextColor(150, 150, 150);
   doc.text('Documento emitido digitalmente por PsicoPlus - Sistema de Gestión Clínica y Multisede', 105, 280, { align: 'center' });
 
-  doc.save(`Constancia_${paciente.nombreCompleto.replace(/\s+/g, '_')}_${turno?.fecha || 'sesion'}.pdf`);
+  doc.save(`Constancia_${String(paciente.nombreCompleto || 'paciente').replace(/\s+/g, '_')}_${turno?.fecha || 'sesion'}.pdf`);
 };
 
 export const generatePlanillaLiquidacionPDF = ({ obraSocial, periodo, pacientes, detalle, config }) => {
@@ -105,7 +105,7 @@ export const generatePlanillaLiquidacionPDF = ({ obraSocial, periodo, pacientes,
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.text(`Matrícula: ${config.matriculaProvincial} | CUIT: ${config.cuit}`, 20, 40);
+  doc.text(`Matrícula: ${config.matriculaProvincial || '-'} | CUIT: ${config.cuit || '-'}`, 20, 40);
   doc.text(`Obra Social: ${obraSocial.nombre} (${obraSocial.tipo})`, 20, 46);
   doc.text(`Arancel por sesión: $${obraSocial.arancelSesion.toLocaleString('es-AR')}`, 130, 46);
 
@@ -145,7 +145,7 @@ export const generatePlanillaLiquidacionPDF = ({ obraSocial, periodo, pacientes,
     }
 
     doc.text(String(p.nombreCompleto || '').substring(0, 22), 23, y);
-    doc.text(p.dni || '-', 65, y);
+    doc.text(String(p.dni || '-'), 65, y);
     doc.text(`${p.numeroAfiliado || '-'} (${p.numeroOrden || '-'})`.substring(0, 24), 95, y);
     doc.text(ses.toString(), 145, y);
     doc.text(`$${monto.toLocaleString('es-AR')}`, 188, y, { align: 'right' });
