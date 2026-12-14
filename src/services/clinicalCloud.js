@@ -41,6 +41,11 @@ export const hayPendientes = () => Object.values(leerMeta()).some((m) => m?.suci
 
 // ---------- Lectura y escritura en Supabase ----------
 
+// Si todavía no se corrió la migración 20261214_nube_y_pagos.sql, la tabla no existe: la app sigue
+// funcionando solo con el navegador, como antes, y sube todo cuando la tabla aparece.
+const tablaInexistente = (error) =>
+  ['PGRST205', '42P01'].includes(error?.code) || /does not exist|could not find the table/i.test(error?.message || '');
+
 const usuarioNube = async () => {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
@@ -53,7 +58,7 @@ export const cargarClinico = async () => {
   if (!user) return { ok: false, reason: 'no-session' };
   try {
     const { data, error } = await supabase.from(TABLE).select('coleccion, data, updated_at').eq('user_id', user.id);
-    if (error) return { ok: false, reason: 'error', error };
+    if (error) return { ok: false, reason: tablaInexistente(error) ? 'no-table' : 'error', error };
     const porColeccion = {};
     for (const fila of data || []) {
       if (COLECCIONES_CLINICAS.includes(fila.coleccion)) {

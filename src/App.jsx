@@ -147,6 +147,9 @@ export function AppContent() {
   const syncClinico = async () => {
     const res = await cargarClinico();
     if (!res.ok) {
+      clinicoListo.current = false;
+      // Sin la tabla (migración pendiente) se sigue como antes: solo en el navegador, sin marcar error.
+      if (res.reason === 'no-table') return true;
       if (res.reason !== 'no-session') console.error('No se pudieron traer las historias clínicas de la cuenta:', res.error);
       return false;
     }
