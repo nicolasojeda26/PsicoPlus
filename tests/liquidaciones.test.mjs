@@ -41,8 +41,21 @@ test('sin sesiones o sin arancel no genera nada', () => {
   assert.match(armarLiquidacion({ obraSocial: { ...ioscor, arancelSesion: 0 }, turnos, pacientes, liquidaciones: [], mes: '2026-11' }).error, /arancel/);
 });
 
-test('convierte períodos', () => {
+test('convierte períodos y rechaza meses fuera de rango', () => {
   assert.equal(labelAMes('Septiembre 2026'), '2026-09');
   assert.equal(labelAMes('setiembre 2026'), '2026-09');
   assert.equal(mesALabel('2026-02'), 'Febrero 2026');
+  assert.equal(mesALabel('2026-00'), '');
+  assert.equal(mesALabel('2026-13'), '');
+});
+
+test('redondea monto bruto con aranceles decimales', () => {
+  const osDecimal = { ...ioscor, arancelSesion: 18500.1 };
+  const turnos3 = [
+    { pacienteId: 'p1', fecha: '2026-11-03', estado: 'Atendido' },
+    { pacienteId: 'p1', fecha: '2026-11-10', estado: 'Atendido' },
+    { pacienteId: 'p1', fecha: '2026-11-17', estado: 'Atendido' },
+  ];
+  const { liquidacion } = armarLiquidacion({ obraSocial: osDecimal, turnos: turnos3, pacientes, liquidaciones: [], mes: '2026-11' });
+  assert.equal(liquidacion.montoBruto, 55500.3);
 });
