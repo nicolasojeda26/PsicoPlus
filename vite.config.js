@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // En desarrollo, sirve /api/* con las mismas funciones que usa Vercel en producción.
-const API_ROUTES = ['arca', 'promo']
+const API_ROUTES = ['arca', 'promo', 'mp/checkout', 'mp/webhook']
 const arcaDevApi = () => ({
   name: 'arca-dev-api',
   configureServer(server) {
@@ -17,6 +17,7 @@ const arcaDevApi = () => ({
         json(obj) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(obj)) },
       }
       try { req.body = raw ? JSON.parse(raw) : {} } catch { req.body = {} }
+      req.query = Object.fromEntries(new URL(req.originalUrl || req.url, 'http://localhost').searchParams)
       await handler(req, shim)
     })
   },

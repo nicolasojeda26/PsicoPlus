@@ -1,4 +1,4 @@
-// Configuración de la cuenta en la nube (Supabase): perfil, facturación, sedes, obras sociales y plan.
+// Configuración de la cuenta en la nube (Supabase): perfil, facturación, sedes y obras sociales.
 // Se guarda por cuenta, no por navegador: al iniciar sesión en otro dispositivo se recupera igual.
 // Si Supabase no está configurado, todo sigue funcionando solo en este navegador.
 
@@ -7,7 +7,8 @@ import { supabase } from '../lib/supabase';
 const TABLE = 'user_settings';
 
 /** Campos de la configuración que viajan con la cuenta. */
-export const CLOUD_SETTINGS_KEYS = ['config', 'sedes', 'obrasSociales', 'subscription'];
+// El plan ya no viaja acá: lo guarda el servidor en la tabla subscriptions (ver subscription.js).
+export const CLOUD_SETTINGS_KEYS = ['config', 'sedes', 'obrasSociales'];
 
 const pick = (obj = {}) =>
   CLOUD_SETTINGS_KEYS.reduce((acc, k) => (obj[k] !== undefined ? { ...acc, [k]: obj[k] } : acc), {});

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   activatePromoCode,
+  iniciarPagoMercadoPago,
   PRO_PRICING,
   ANNUAL_SAVINGS,
   ANNUAL_DISCOUNT_PCT,
@@ -72,7 +73,20 @@ export const UpgradeModal = ({
   const [promoError, setPromoError] = useState('');
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [showPromoInput, setShowPromoInput] = useState(false);
+  const [abriendoMP, setAbriendoMP] = useState(false);
   const toast = useToast();
+
+  // Pago con Mercado Pago (Checkout Pro): al aprobarse, el servidor activa PRO solo.
+  const handlePagarMP = async () => {
+    setAbriendoMP(true);
+    const r = await iniciarPagoMercadoPago(billingCycle);
+    if (r.ok) {
+      window.location.assign(r.url);
+      return;
+    }
+    setAbriendoMP(false);
+    toast.showError(r.error);
+  };
 
   const handleClose = () => {
     setStep('plan');
@@ -286,9 +300,9 @@ export const UpgradeModal = ({
 
             <div className="mt-2 pr-10">
               <p className="text-[13px] font-medium text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
-                <Wallet size={14} /> Pago por transferencia
+                <Wallet size={14} /> Pagar PsicoPlus PRO
               </p>
-              <h2 className="font-serif text-[2rem] leading-[1.05] mt-1">Transferí y activamos tu PRO.</h2>
+              <h2 className="font-serif text-[2rem] leading-[1.05] mt-1">Elegí cómo pagar.</h2>
             </div>
 
             <div className="mt-5 rounded-xl bg-[var(--bg-card-subtle)] border border-[var(--border-color)] p-4 flex items-end justify-between gap-3">
@@ -297,6 +311,21 @@ export const UpgradeModal = ({
                 <p className="text-[2rem] font-semibold tabular-nums leading-tight">{formatARS(pricing.total)}</p>
               </div>
               <CopyRowInline value={String(pricing.total)} label="monto" toast={toast} />
+            </div>
+
+            <button
+              onClick={handlePagarMP}
+              disabled={abriendoMP}
+              className="btn btn-primary w-full !min-h-12 !text-[15px] mt-5 disabled:opacity-70"
+            >
+              <Wallet size={17} /> {abriendoMP ? 'Abriendo Mercado Pago…' : 'Pagar con Mercado Pago'}
+            </button>
+            <p className="text-center text-[12px] text-slate-500 mt-2">
+              Tarjeta, débito o dinero en cuenta. PRO se activa solo apenas se acredita el pago.
+            </p>
+
+            <div className="flex items-center gap-3 mt-6 text-[12px] text-slate-400">
+              <span className="h-px flex-1 bg-[var(--border-color)]" /> o por transferencia <span className="h-px flex-1 bg-[var(--border-color)]" />
             </div>
 
             <div className="mt-4 rounded-xl border border-[var(--border-color)] px-4 divide-y divide-[var(--border-subtle)]">
@@ -310,7 +339,7 @@ export const UpgradeModal = ({
               <li className="flex gap-2.5"><span className="w-5 h-5 flex-shrink-0 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200 grid place-items-center text-[11px] font-semibold">3</span>Te activamos PsicoPlus PRO y te avisamos.</li>
             </ol>
 
-            <button onClick={handleSendReceipt} className="btn btn-primary w-full !min-h-12 !text-[15px] mt-6">
+            <button onClick={handleSendReceipt} className="btn btn-secondary w-full !min-h-12 !text-[15px] mt-6">
               <MessageCircle size={17} /> Ya transferí · Enviar comprobante
             </button>
             <p className="text-center text-[12px] text-slate-500 mt-3">

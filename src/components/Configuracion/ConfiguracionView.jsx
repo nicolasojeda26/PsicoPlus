@@ -28,6 +28,8 @@ import {
 import { saveCloudSettings } from '../../services/cloudSettings';
 import { DIAS_SEMANA, horarioDeSede, describirHorario } from '../../lib/agendaPortal';
 import { exportFullBackup, resetToDemoData, restoreBackup } from '../../services/storage';
+import { marcarSucio } from '../../services/clinicalCloud';
+import { COLECCIONES_CLINICAS } from '../../lib/clinicalMerge';
 import { ProBadge } from '../Common/ProBadge';
 import { PLANS, activatePromoCode, switchPlanDirectly } from '../../services/subscription';
 import { validarCuit } from '../../services/arcaService';
@@ -908,7 +910,7 @@ export const ConfiguracionView = ({
         </div>
 
         <p className="text-xs text-slate-500">
-          PsicoPlus almacena los datos de forma local y segura en el navegador. Los pacientes, turnos y facturas se guardan en este navegador: descargá una copia de seguridad seguido y guardala en un lugar seguro.
+          Con tu cuenta conectada, pacientes, turnos, facturas y liquidaciones se guardan en la nube (solo vos tenés acceso) y quedan también en este navegador para trabajar sin conexión. Igual te recomendamos descargar una copia de seguridad cada tanto.
         </p>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -936,6 +938,8 @@ export const ConfiguracionView = ({
                   try {
                     const parsed = JSON.parse(event.target.result);
                     if (restoreBackup(parsed)) {
+                      // Lo restaurado reemplaza a la copia en la nube en la próxima sincronización.
+                      COLECCIONES_CLINICAS.forEach(marcarSucio);
                       // Si hay sesión, la configuración restaurada también reemplaza la de la cuenta.
                       await saveCloudSettings({ config: parsed.config, sedes: parsed.sedes, obrasSociales: parsed.obrasSociales });
                       toast.showSuccess('Copia de seguridad restaurada con éxito. Recargando…');
