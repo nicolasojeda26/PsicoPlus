@@ -1,4 +1,4 @@
-import { SITE_URL } from '../lib/site';
+import { getSiteUrl } from '../lib/site.js';
 
 // Utilidades de WhatsApp para Argentina (formateo de números y plantillas)
 
@@ -86,7 +86,7 @@ export const createTurnoConfirmadoMessage = ({ config, pacienteNombre, dia, hora
 export const createPortalShareMessage = ({ config, portalUrl }) => {
   const profesional = config?.nombre || 'tu profesional';
   const titulo = config?.titulo || 'Lic. en Psicología';
-  const url = portalUrl || `${SITE_URL}/?portal=paciente`;
+  const url = portalUrl || `${getSiteUrl()}/?portal=paciente`;
 
   return `¡Hola! Te comparto el enlace de reservas online de ${profesional} (${titulo}) para que puedas elegir el día y horario que mejor te quede para tu turno:\n\n👉 ${url}\n\n¡Cualquier consulta estoy a tu disposición!`;
 };
