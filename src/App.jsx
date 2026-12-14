@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { getStoredData, saveToStorage, completarObrasSociales, setDataNamespace } from './services/storage';
-import { getSubscriptionData, saveSubscriptionData, getEffectiveSubscription } from './services/subscription';
+import { getSubscriptionData, saveSubscriptionData, getEffectiveSubscription, loadServerSubscription } from './services/subscription';
+import { cargarClinico, guardarClinico, marcarSucio, marcarSincronizado, leerMeta } from './services/clinicalCloud';
+import { decidirSync, COLECCIONES_CLINICAS } from './lib/clinicalMerge';
 import { getCurrentUser, setCurrentUser, clearCurrentUser, DEMO_USER } from './services/auth';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -124,6 +126,55 @@ export function AppContent() {
   // Portal abierto por un paciente desde el link: datos del profesional traídos de la nube.
   const [remotePortal, setRemotePortal] = useState({ status: portalParamId ? 'loading' : 'off', data: null });
 
+  // ---------- Historias clínicas en la nube ----------
+  // Copia de cada colección que vino de la nube o del cambio de cuenta (no hay que volver a subirla).
+  const clinicoAplicado = useRef({ pacientes: initial.pacientes, turnos: initial.turnos, facturas: initial.facturas || [], liquidaciones: initial.liquidaciones });
+  const clinicoActual = useRef({});
+  clinicoActual.current = { pacientes, turnos, facturas, liquidaciones };
+  const clinicoListo = useRef(false); // true cuando la primera sincronización de la sesión terminó bien
+  const clinicoTimers = useRef({});
+  const SETTERS_CLINICOS = { pacientes: setPacientes, turnos: setTurnos, facturas: setFacturas, liquidaciones: setLiquidaciones };
+  const KEYS_CLINICAS = { pacientes: 'psicoplus_pacientes_v1', turnos: 'psicoplus_turnos_v1', facturas: 'psicoplus_facturas_v1', liquidaciones: 'psicoplus_liquidaciones_v1' };
+
+  const aplicarClinico = (coleccion, datos) => {
+    clinicoAplicado.current = { ...clinicoAplicado.current, [coleccion]: datos };
+    clinicoActual.current = { ...clinicoActual.current, [coleccion]: datos };
+    SETTERS_CLINICOS[coleccion](datos);
+    saveToStorage(KEYS_CLINICAS[coleccion], datos);
+  };
+
+  // Compara lo del navegador con lo de la nube y deja las dos copias iguales.
+  const syncClinico = async () => {
+    const res = await cargarClinico();
+    if (!res.ok) {
+      if (res.reason !== 'no-session') console.error('No se pudieron traer las historias clínicas de la cuenta:', res.error);
+      return false;
+    }
+    const meta = leerMeta();
+    let ok = true;
+    for (const col of COLECCIONES_CLINICAS) {
+      const remota = res.data[col];
+      const d = decidirSync({ local: clinicoActual.current[col], remota: remota ? remota.data : null, remotaUpdatedAt: remota?.updatedAt, meta: meta[col] || {} });
+      if (d.accion === 'bajar' || d.accion === 'unir') aplicarClinico(col, d.datos);
+      if ((d.accion === 'bajar' || d.accion === 'nada') && remota) marcarSincronizado(col, remota.updatedAt);
+      if (d.accion === 'subir' || d.accion === 'unir') {
+        const subida = await guardarClinico(col, d.datos);
+        if (!subida.ok) ok = false;
+      }
+    }
+    clinicoListo.current = ok;
+    return ok;
+  };
+
+  // Plan: con sesión en la nube, manda lo que dice el servidor (tabla subscriptions).
+  const syncPlan = async () => {
+    const res = await loadServerSubscription();
+    if (!res.ok) return null;
+    setSubscription(res.subscription);
+    saveSubscriptionData(res.subscription);
+    return res.subscription;
+  };
+
   // Cambia de cuenta (login, demo o cierre de sesión): carga solo los datos de esa cuenta.
   const cargarCuenta = (user) => {
     resetPortalCache();
@@ -136,6 +187,9 @@ export function AppContent() {
     setFacturas(data.facturas || []);
     setConfig(data.config);
     setSubscription(getSubscriptionData());
+    clinicoAplicado.current = { pacientes: data.pacientes, turnos: data.turnos, facturas: data.facturas || [], liquidaciones: data.liquidaciones };
+    clinicoActual.current = { ...clinicoAplicado.current }; // la sincronización tiene que ver ya esta cuenta, no la anterior
+    clinicoListo.current = false;
     setSelectedPaciente(null);
     setFacturaPreselectedPaciente(null);
     setSelectedSedeId('all');
@@ -152,7 +206,6 @@ export function AppContent() {
       setObrasSociales(obras);
       saveToStorage('psicoplus_obras_sociales_v1', obras);
     }
-    if (data.subscription) { setSubscription(data.subscription); saveSubscriptionData(data.subscription); }
     setConfigSyncVersion((v) => v + 1);
   };
 
@@ -168,15 +221,16 @@ export function AppContent() {
         return;
       }
       const remota = remotaRes.data;
-      if (remota && (remota.config || remota.sedes || remota.obrasSociales || remota.subscription)) {
+      if (remota && (remota.config || remota.sedes || remota.obrasSociales)) {
         applyCloudSettings(remota);
-        setCloudStatus('synced');
-        setPortalId(await getPortalId());
-        return;
+      } else {
+        const res = await saveCloudSettings(local);
+        if (!res.ok) { setCloudStatus('error'); return; }
       }
-      const res = await saveCloudSettings(local);
-      setCloudStatus(res.ok ? 'synced' : 'error');
-      if (res.ok) setPortalId(await getPortalId());
+      await syncPlan();
+      const clinicoOk = await syncClinico();
+      setCloudStatus(clinicoOk ? 'synced' : 'error');
+      setPortalId(await getPortalId());
     } catch (err) {
       console.error('Error sincronizando cuenta:', err);
       setCloudStatus('error');
@@ -246,6 +300,77 @@ export function AppContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudStatus, portalId, currentUser]);
 
+  // Cada cambio en pacientes, turnos, facturas o liquidaciones se sube a la cuenta (con un pequeño
+  // retraso para agrupar ediciones seguidas). Sin conexión queda pendiente y se sube al volver.
+  useEffect(() => {
+    if (!currentUser || currentUser.isDemo) return;
+    for (const col of COLECCIONES_CLINICAS) {
+      const lista = clinicoActual.current[col];
+      if (lista === clinicoAplicado.current[col]) continue;
+      clinicoAplicado.current = { ...clinicoAplicado.current, [col]: lista };
+      marcarSucio(col);
+      if (cloudStatus !== 'synced' || !clinicoListo.current) continue;
+      clearTimeout(clinicoTimers.current[col]);
+      clinicoTimers.current[col] = setTimeout(async () => {
+        const res = await guardarClinico(col, clinicoActual.current[col]);
+        if (!res.ok) {
+          setCloudStatus('error');
+          toast.showError('No se pudo guardar en tu cuenta. Quedó en este navegador y se va a subir cuando vuelva la conexión.');
+        }
+      }, 1200);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pacientes, turnos, facturas, liquidaciones]);
+
+  // Al volver a la pestaña o recuperar conexión: trae lo cargado desde otro dispositivo y sube lo pendiente.
+  useEffect(() => {
+    if (!currentUser || currentUser.isDemo || !['synced', 'error'].includes(cloudStatus)) return;
+    let enCurso = false;
+    const resincronizar = async () => {
+      if (enCurso || document.visibilityState !== 'visible') return;
+      enCurso = true;
+      try {
+        await syncPlan();
+        const ok = await syncClinico();
+        setCloudStatus(ok ? 'synced' : 'error');
+      } finally {
+        enCurso = false;
+      }
+    };
+    document.addEventListener('visibilitychange', resincronizar);
+    window.addEventListener('online', resincronizar);
+    return () => {
+      document.removeEventListener('visibilitychange', resincronizar);
+      window.removeEventListener('online', resincronizar);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudStatus, currentUser]);
+
+  // Vuelta de Mercado Pago (?pago=ok|pendiente|error): el webhook puede tardar unos segundos en activar PRO.
+  const pagoParam = useRef(new URLSearchParams(window.location.search).get('pago'));
+  useEffect(() => {
+    const pago = pagoParam.current;
+    if (!pago) return;
+    pagoParam.current = null;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('pago');
+    ['collection_id', 'collection_status', 'payment_id', 'status', 'external_reference', 'payment_type', 'merchant_order_id', 'preference_id', 'site_id', 'processing_mode', 'merchant_account_id'].forEach(k => url.searchParams.delete(k));
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    if (pago === 'error') { toast.showError('El pago no se completó. Podés intentarlo de nuevo cuando quieras.'); return; }
+    if (pago === 'pendiente') { toast.showInfo('Tu pago quedó pendiente. Apenas Mercado Pago lo acredite, se activa PRO automáticamente.'); return; }
+    toast.showInfo('¡Gracias! Estamos confirmando tu pago con Mercado Pago…');
+    let intentos = 0;
+    const revisar = async () => {
+      intentos += 1;
+      const sub = await syncPlan();
+      if (sub?.plan === 'pro') { toast.showSuccess('¡Listo! Tu plan PRO ya está activo.'); return; }
+      if (intentos < 10) setTimeout(revisar, 3000);
+      else toast.showInfo('El pago se está procesando. Si en unos minutos no ves PRO activo, escribinos por WhatsApp.');
+    };
+    setTimeout(revisar, 1500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Sync dark mode class with HTML element
   useEffect(() => {
     if (isDarkMode) {
@@ -285,7 +410,6 @@ export function AppContent() {
   const handlePlanUpdated = (newSub) => {
     setSubscription(newSub);
     saveSubscriptionData(newSub);
-    pushToCloud({ subscription: newSub });
   };
 
   const handleAuthSuccess = (user, isNewRegistration = false, cloud = null) => {
@@ -720,7 +844,7 @@ export function AppContent() {
               <span>
                 {cloudStatus === 'confirm-email'
                   ? 'Confirmá tu cuenta desde el correo que te enviamos y después volvé a conectarla para guardar tus datos en la nube y activar el link de turnos.'
-                  : 'Tu configuración está guardada solo en este navegador. Conectá tu cuenta (una sola vez) para guardarla en la nube y que el link de turnos muestre tus sedes y horarios.'}
+                  : 'Tus datos están guardados solo en este navegador. Conectá tu cuenta (una sola vez) para guardar pacientes, turnos y configuración en la nube y que el link de turnos muestre tus sedes y horarios.'}
               </span>
               <button type="button" onClick={handleConnectAccount} className="btn btn-primary text-xs shrink-0">
                 Conectar mi cuenta

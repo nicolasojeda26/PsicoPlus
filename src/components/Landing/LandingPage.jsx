@@ -136,7 +136,7 @@ const FAQS = [
   },
   {
     q: '¿Mis datos y los de mis pacientes están protegidos?',
-    a: 'PsicoPlus está diseñado siguiendo las normas de confidencialidad y secreto profesional. Las historias clínicas quedan guardadas en tu dispositivo, no en servidores de terceros, y podés descargar una copia de seguridad cuando quieras. Además, el “Modo privacidad” oculta los datos sensibles en pantalla con un solo clic.',
+    a: 'PsicoPlus está diseñado siguiendo las normas de confidencialidad y secreto profesional. Las historias clínicas se guardan en tu cuenta, en la nube, con acceso solo para vos (podés trabajar sin conexión y se sincronizan al volver), y además podés descargar una copia de seguridad cuando quieras. Además, el “Modo privacidad” oculta los datos sensibles en pantalla con un solo clic.',
   },
   {
     q: '¿Puedo usarlo en el celular o tablet?',

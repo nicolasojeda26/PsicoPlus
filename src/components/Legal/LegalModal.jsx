@@ -238,7 +238,7 @@ export const LegalModal = ({
 
                 <h4 className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">2. Almacenamiento Seguro y Criptografía</h4>
                 <p>
-                  Las contraseñas de acceso son protegidas con funciones criptográficas unidireccionales (SHA-256) con salado individual mediante la Web Crypto API del navegador. La información viaja encriptada bajo túneles TLS 1.3 con certificados SSL de alta seguridad.
+                  Las contraseñas de acceso son protegidas con funciones criptográficas unidireccionales (SHA-256) con salado individual mediante la Web Crypto API del navegador. La información viaja encriptada bajo túneles TLS 1.3 con certificados SSL de alta seguridad. Con la cuenta conectada, la configuración y los registros clínicos (pacientes, turnos, facturas y liquidaciones) se alojan en la base de datos de PsicoPlus provista por Supabase, cifrada en reposo, con reglas de acceso que solo permiten a cada profesional leer y modificar sus propios datos. Una copia queda además en el navegador para poder trabajar sin conexión. Los pagos con tarjeta los procesa Mercado Pago: PsicoPlus no recibe ni guarda datos de tarjetas.
                 </p>
 
                 <h4 className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">3. Derechos ARCO (Acceso, Rectificación, Cancelación y Oposición)</h4>
