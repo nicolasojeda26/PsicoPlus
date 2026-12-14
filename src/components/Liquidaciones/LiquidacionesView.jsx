@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { generatePlanillaLiquidacionPDF } from '../../services/pdfGenerator';
 import { armarLiquidacion, sesionesDelPeriodo, mesALabel } from '../../lib/liquidaciones';
-import { useToast } from '../Common/Toast';
+import { useToast } from '../Common/useToast';
+import { useConfirm } from '../Common/useConfirm';
 
 const mesActual = () => {
   const d = new Date();
@@ -41,15 +42,16 @@ export const LiquidacionesView = ({
   const [isArancelesOpen, setIsArancelesOpen] = useState(false);
   const [arancelesDraft, setArancelesDraft] = useState([]);
   const toast = useToast();
+  const confirmDialog = useConfirm();
 
   // Estadísticas rápidas de liquidaciones
-  const totalPresentado = liquidaciones
+  const totalPresentado = Math.round(liquidaciones
     .filter(l => l.estado === 'Presentada' || l.estado === 'Liquidada')
-    .reduce((acc, curr) => acc + (curr.montoBruto || 0), 0);
+    .reduce((acc, curr) => acc + (Number(curr.montoBruto) || 0), 0) * 100) / 100;
 
-  const totalCobrado = liquidaciones
+  const totalCobrado = Math.round(liquidaciones
     .filter(l => l.estado === 'Cobrada')
-    .reduce((acc, curr) => acc + (curr.montoBruto || 0), 0);
+    .reduce((acc, curr) => acc + (Number(curr.montoBruto) || 0), 0) * 100) / 100;
 
   const getObraSocialById = (id) => obrasSociales.find(os => os.id === id);
 
@@ -57,7 +59,7 @@ export const LiquidacionesView = ({
     const os = getObraSocialById(selectedOSId);
     if (!os) return null;
     const { detalle, totalSesiones } = sesionesDelPeriodo({ turnos, pacientes, obraSocialId: os.id, mes });
-    return { os, pacientes: detalle.length, totalSesiones, monto: totalSesiones * (os.arancelSesion || 0) };
+    return { os, pacientes: detalle.length, totalSesiones, monto: Math.round(totalSesiones * (Number(os.arancelSesion) || 0) * 100) / 100 };
   })();
 
   const handleCrearPlanilla = (e) => {
@@ -236,7 +238,7 @@ export const LiquidacionesView = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full min-w-[640px] text-left text-xs border-collapse">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="py-3 px-4">Obra Social</th>
@@ -266,7 +268,7 @@ export const LiquidacionesView = ({
                         {liq.cantidadSesiones}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 dark:text-white">
-                        ${liq.montoBruto.toLocaleString('es-AR')}
+                        ${Number(liq.montoBruto || 0).toLocaleString('es-AR')}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <select
@@ -296,12 +298,19 @@ export const LiquidacionesView = ({
                           </button>
                           {onDeleteLiquidacion && (
                             <button
-                              onClick={() => {
-                                if (confirm(`¿Estás seguro/a de eliminar la liquidación de ${liq.periodo}?`)) {
+                              onClick={async () => {
+                                const ok = await confirmDialog.confirm({
+                                  title: 'Eliminar liquidación',
+                                  message: `¿Seguro que querés eliminar la liquidación de ${liq.periodo}?`,
+                                  confirmText: 'Eliminar',
+                                  danger: true,
+                                });
+                                if (ok) {
                                   onDeleteLiquidacion(liq.id);
                                 }
                               }}
-                              className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
+                              aria-label={`Eliminar liquidación de ${liq.periodo}`}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950 transition-colors"
                               title="Eliminar liquidación"
                             >
                               <Trash2 size={13} />
@@ -334,11 +343,11 @@ export const LiquidacionesView = ({
                 </span>
               </div>
               <p className="text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
-                Arancel Sesión: ${os.arancelSesion.toLocaleString('es-AR')}
+                Arancel Sesión: ${Number(os.arancelSesion || 0).toLocaleString('es-AR')}
               </p>
-              {os.coseguroRecomendado > 0 && (
+              {Number(os.coseguroRecomendado || 0) > 0 && (
                 <p className="text-slate-600 dark:text-slate-400 text-[12px]">
-                  Coseguro sugerido: ${os.coseguroRecomendado.toLocaleString('es-AR')}
+                  Coseguro sugerido: ${Number(os.coseguroRecomendado || 0).toLocaleString('es-AR')}
                 </p>
               )}
               <p className="text-[12px] text-slate-500 italic">
@@ -357,7 +366,7 @@ export const LiquidacionesView = ({
               <h3 className="text-sm font-semibold font-display text-slate-900 dark:text-white">
                 Generar Planilla de Liquidación
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => setIsModalOpen(false)} aria-label="Cerrar modal" className="text-slate-400 hover:text-slate-600">
                 <XCircle size={17} />
               </button>
             </div>
@@ -437,16 +446,16 @@ export const LiquidacionesView = ({
           <div className="card max-w-lg w-full p-5 sm:p-6 shadow-[var(--shadow-hover)] space-y-3.5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
               <h3 className="text-sm font-semibold font-display text-slate-900 dark:text-white">Aranceles por obra social</h3>
-              <button onClick={() => setIsArancelesOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => setIsArancelesOpen(false)} aria-label="Cerrar aranceles" className="text-slate-400 hover:text-slate-600">
                 <XCircle size={17} />
               </button>
             </div>
             <form onSubmit={handleGuardarAranceles} className="space-y-2 text-xs">
-              <div className="grid grid-cols-[1fr_96px_96px] gap-2 font-semibold text-slate-500 text-[11px]">
+              <div className="grid grid-cols-[minmax(0,1fr)_82px_82px] sm:grid-cols-[1fr_96px_96px] gap-2 font-semibold text-slate-500 text-[11px]">
                 <span>Obra social</span><span>Arancel ($)</span><span>Coseguro ($)</span>
               </div>
               {arancelesDraft.map((os, i) => (
-                <div key={os.id} className="grid grid-cols-[1fr_96px_96px] gap-2 items-center">
+                <div key={os.id} className="grid grid-cols-[minmax(0,1fr)_82px_82px] sm:grid-cols-[1fr_96px_96px] gap-2 items-center">
                   <span className="font-medium text-slate-800 dark:text-slate-200 truncate" title={os.nombre}>{os.nombre}</span>
                   {['arancelSesion', 'coseguroRecomendado'].map(campo => (
                     <input

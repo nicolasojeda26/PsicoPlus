@@ -16,12 +16,6 @@ export class ErrorBoundary extends React.Component {
     console.error('Error en la pantalla:', error, info?.componentStack);
   }
 
-  componentDidUpdate(prevProps) {
-    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ error: null });
-    }
-  }
-
   render() {
     if (!this.state.error) return this.props.children;
     return (

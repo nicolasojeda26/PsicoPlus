@@ -19,7 +19,10 @@ import {
 import { generateWhatsappLink } from '../../services/whatsapp';
 import { generarSlots, proximasFechas, horarioDeSede, describirHorario, atiendeEseDia, finDeTurno } from '../../lib/agendaPortal';
 import { portalUrl } from '../../services/portalCloud';
-import { parseISODate } from '../../lib/dates';
+import { parseISODate, todayISO } from '../../lib/dates';
+import { copyToClipboard } from '../../lib/clipboard';
+import { useToast } from '../Common/useToast';
+import { useConfirm } from '../Common/useConfirm';
 
 const etiquetaFecha = (iso) =>
   parseISODate(iso).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -32,11 +35,12 @@ export const PortalTurnosView = ({
   onSaveTurno,
   onActualizarTurnoEstado,
   onDeleteTurno,
-  onBackToApp,
   portalId = null,
   onConnectAccount = null,
   isStandalone = false
 }) => {
+  const toast = useToast();
+  const confirmDialog = useConfirm();
   const [step, setStep] = useState(1);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -84,12 +88,17 @@ export const PortalTurnosView = ({
   // Sin la cuenta conectada el link no puede mostrar los datos reales: primero se conecta.
   const necesitaConectar = !portalId && Boolean(onConnectAccount);
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     if (necesitaConectar) { onConnectAccount(); return; }
     const url = portalUrl(portalId);
-    navigator.clipboard.writeText(url);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      setCopiedLink(true);
+      toast.showSuccess('Enlace del portal copiado al portapapeles.');
+      setTimeout(() => setCopiedLink(false), 2000);
+    } else {
+      toast.showError('No se pudo copiar automáticamente. Copiá el enlace desde la barra de direcciones.');
+    }
   };
 
   const handleShareWhatsapp = () => {
@@ -105,12 +114,14 @@ export const PortalTurnosView = ({
     e.preventDefault();
     if (enviando) return;
     if (!selectedHora) {
-      alert('Por favor seleccioná un horario disponible.');
+      setErrorEnvio('Por favor seleccioná un horario disponible.');
       return;
     }
 
     const osObj = obrasSociales.find(o => o.id === obraSocial);
-    const coseguro = osObj ? (osObj.coseguroRecomendado || 0) : (obraSocial === 'particular' ? 25000 : 0);
+    const coseguro = obraSocial === 'particular'
+      ? (osObj?.arancelSesion || osObj?.coseguroRecomendado || 25000)
+      : (osObj?.coseguroRecomendado || 0);
 
     const newTurno = {
       id: `turno-web-${Date.now()}`,
@@ -252,7 +263,7 @@ export const PortalTurnosView = ({
                           <button
                             onClick={() => {
                               onActualizarTurnoEstado(turno.id, 'Confirmado');
-                              alert(`¡Turno de ${pacNombre} confirmado!`);
+                              toast.showSuccess(`Turno de ${pacNombre} confirmado.`);
                             }}
                             className="flex-1 btn btn-primary text-xs py-1"
                           >
@@ -276,12 +287,20 @@ export const PortalTurnosView = ({
 
                         {onDeleteTurno && (
                           <button
-                            onClick={() => {
-                              if (confirm(`¿Rechazar y eliminar la solicitud de ${pacNombre}?`)) {
+                            onClick={async () => {
+                              const ok = await confirmDialog.confirm({
+                                title: 'Rechazar solicitud',
+                                message: `¿Rechazar y eliminar la solicitud de ${pacNombre}?`,
+                                confirmText: 'Rechazar y eliminar',
+                                danger: true,
+                              });
+                              if (ok) {
                                 onDeleteTurno(turno.id);
+                                toast.showInfo(`Solicitud de ${pacNombre} eliminada.`);
                               }
                             }}
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                            aria-label={`Rechazar solicitud de ${pacNombre}`}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded"
                             title="Rechazar solicitud"
                           >
                             <XCircle size={14} />
@@ -350,13 +369,21 @@ export const PortalTurnosView = ({
                 </p>
               </div>
 
+              {sedes.length === 0 ? (
+                <div className="p-6 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500">
+                  Este profesional todavía no configuró consultorios ni horarios de atención disponibles.
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {sedes.map((sede) => {
                   const isSelected = selectedSedeId === sede.id;
                   return (
                     <div
                       key={sede.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => elegirSede(sede.id)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegirSede(sede.id); } }}
                       className={`p-4 rounded-2xl border transition-all cursor-pointer text-left flex flex-col justify-between relative ${
                         isSelected 
                           ? 'border-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20' 
@@ -382,6 +409,7 @@ export const PortalTurnosView = ({
                   );
                 })}
               </div>
+              )}
 
               <div className="flex justify-end pt-3">
                 <button
@@ -420,7 +448,7 @@ export const PortalTurnosView = ({
                   <input
                     type="date"
                     value={selectedFecha}
-                    min={proximasFechas(selectedSede, 1, new Date(Date.now() - 86400000))[0] || ''}
+                    min={todayISO()}
                     onChange={(e) => {
                       setSelectedFecha(e.target.value);
                       setSelectedHora('');
@@ -530,7 +558,7 @@ export const PortalTurnosView = ({
               <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 rounded-xl border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-slate-500">Modalidad: </span>
-                  <span className="font-semibold text-emerald-900 dark:text-emerald-200">{selectedSede.nombre}</span>
+                  <span className="font-semibold text-emerald-900 dark:text-emerald-200">{selectedSede?.nombre || 'Consultorio'}</span>
                 </div>
                 <div>
                   <span className="text-slate-500">Horario: </span>
@@ -705,25 +733,27 @@ export const PortalTurnosView = ({
                   </div>
                   <div>
                     <span className="text-slate-400 text-[11px] block">Modalidad / Sede</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedSede.nombre}</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedSede?.nombre || 'Consultorio'}</span>
                   </div>
                 </div>
               </div>
 
               {/* WhatsApp action */}
               <div className="space-y-2 pt-1">
+                {Boolean(config.telefono) && (
                 <button
+                  type="button"
                   onClick={() => {
-                    const profTel = config.telefono || '+5493794889922';
-                    const msg = `¡Hola${config.nombre ? ` ${config.nombre}` : ''}! Acabo de solicitar un turno en tu portal web para el día ${confirmedTurno.fecha} a las ${confirmedTurno.horaInicio} hs en ${selectedSede.nombre}. Mi nombre es ${confirmedTurno.pacienteNombre}. ¡Muchas gracias!`;
-                    const url = generateWhatsappLink(profTel, msg);
+                    const msg = `¡Hola${config.nombre ? ` ${config.nombre}` : ''}! Acabo de solicitar un turno en tu portal web para el día ${confirmedTurno.fecha} a las ${confirmedTurno.horaInicio} hs en ${selectedSede?.nombre || 'el consultorio'}. Mi nombre es ${confirmedTurno.pacienteNombre}. ¡Muchas gracias!`;
+                    const url = generateWhatsappLink(config.telefono, msg);
                     window.open(url, '_blank', 'noopener,noreferrer');
                   }}
                   className="w-full btn btn-whatsapp text-xs py-2.5 font-semibold"
                 >
                   <MessageCircle size={15} />
-                  <span>Avisar a la Psicóloga por WhatsApp</span>
+                  <span>Avisar al profesional por WhatsApp</span>
                 </button>
+                )}
 
                 <button
                   type="button"

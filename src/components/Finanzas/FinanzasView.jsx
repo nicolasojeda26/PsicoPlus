@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { descargarCSV } from '../../lib/csv';
 import { todayISO } from '../../lib/dates';
+import { calcularResumenFinanzas } from '../../lib/finanzas';
 import { 
   Wallet, 
   TrendingUp, 
@@ -21,54 +22,30 @@ export const FinanzasView = ({
   turnos,
   liquidaciones,
   selectedSedeId,
+  privacyMode = false,
   subscription = { plan: 'free' },
   onOpenUpgradeModal
 }) => {
   const [filterMedio, setFilterMedio] = useState('all');
 
-  // Cálculos de coseguros cobrados vs pendientes
-  const cobradosTurnos = turnos.filter(t => t.coseguroEstado === 'Cobrado');
-  const pendientesTurnos = turnos.filter(t => t.coseguroEstado === 'Pendiente' && t.coseguroMonto > 0);
-
-  const totalCosegurosCobrados = cobradosTurnos.reduce((acc, curr) => acc + (curr.coseguroMonto || 0), 0);
-  const totalCosegurosPendientes = pendientesTurnos.reduce((acc, curr) => acc + (curr.coseguroMonto || 0), 0);
-
-  // Cálculos de liquidaciones de O.S.
-  const totalOSCobrado = liquidaciones
-    .filter(l => l.estado === 'Cobrada')
-    .reduce((acc, curr) => acc + (curr.montoBruto || 0), 0);
-
-  const totalOSLiquidando = liquidaciones
-    .filter(l => l.estado === 'Presentada' || l.estado === 'Liquidada')
-    .reduce((acc, curr) => acc + (curr.montoBruto || 0), 0);
-
-  // Ingresos por Sede
-  const getIngresosPorSede = (sedeId) => {
-    return turnos
-      .filter(t => t.sedeId === sedeId && t.coseguroEstado === 'Cobrado')
-      .reduce((acc, curr) => acc + (curr.coseguroMonto || 0), 0);
-  };
-
-  // Ingresos por Medio de Pago
-  const efectivoTotal = turnos
-    .filter(t => t.coseguroEstado === 'Cobrado' && t.medioPago === 'Efectivo')
-    .reduce((acc, t) => acc + (t.coseguroMonto || 0), 0);
-
-  const transferenciaTotal = turnos
-    .filter(t => t.coseguroEstado === 'Cobrado' && t.medioPago === 'Transferencia')
-    .reduce((acc, t) => acc + (t.coseguroMonto || 0), 0);
-
-  const mercadoPagoTotal = turnos
-    .filter(t => t.coseguroEstado === 'Cobrado' && t.medioPago === 'Mercado Pago')
-    .reduce((acc, t) => acc + (t.coseguroMonto || 0), 0);
+  const {
+    totalCosegurosCobrados,
+    totalCosegurosPendientes,
+    totalOSCobrado,
+    totalOSLiquidando,
+    ingresosPorSede,
+    efectivoTotal,
+    transferenciaTotal,
+    mercadoPagoTotal,
+    turnosActivosEnSede,
+  } = calcularResumenFinanzas({ turnos, liquidaciones, sedes, selectedSedeId });
 
   const getPacienteById = (id) => pacientes.find(p => p.id === id);
   const getSedeById = (id) => sedes.find(s => s.id === id);
 
-  const filteredTransacciones = turnos.filter(t => {
+  const filteredTransacciones = turnosActivosEnSede.filter(t => {
     const matchesMedio = filterMedio === 'all' || t.medioPago === filterMedio;
-    const matchesSede = selectedSedeId === 'all' || t.sedeId === selectedSedeId;
-    return matchesMedio && matchesSede && t.coseguroMonto > 0;
+    return matchesMedio && Number(t.coseguroMonto) > 0;
   });
 
   const handleExportar = () => {
@@ -217,12 +194,7 @@ export const FinanzasView = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {sedes.map((sede) => {
-              const monto = getIngresosPorSede(sede.id);
-              const totalBase = totalCosegurosCobrados > 0 ? totalCosegurosCobrados : 1;
-              const porcentaje = Math.round((monto / totalBase) * 100);
-
-              return (
+            {ingresosPorSede.map(({ sede, monto, porcentaje }) => (
                 <div key={sede.id} className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className={`badge ${sede.badgeClass} text-[11px]`}>
@@ -231,7 +203,7 @@ export const FinanzasView = ({
                     <span className="text-[11px] font-semibold text-slate-400">{porcentaje}%</span>
                   </div>
                   
-                  <h4 className="text-lg font-semibold tabular-nums tracking-tight text-slate-900 dark:text-white">
+                  <h4 className={`text-lg font-semibold tabular-nums tracking-tight text-slate-900 dark:text-white ${privacyMode ? 'privacy-blur' : ''}`}>
                     ${monto.toLocaleString('es-AR')}
                   </h4>
 
@@ -243,8 +215,7 @@ export const FinanzasView = ({
                     {sede.direccion}
                   </p>
                 </div>
-              );
-            })}
+            ))}
           </div>
         </div>
 
@@ -322,7 +293,7 @@ export const FinanzasView = ({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+          <table className="w-full min-w-[580px] text-left text-xs border-collapse">
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="py-2.5 px-4">Fecha / Hora</th>
@@ -350,8 +321,8 @@ export const FinanzasView = ({
                       <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
                         {t.fecha} ({t.horaInicio} hs)
                       </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
-                        {pac?.nombreCompleto || 'Paciente'}
+                      <td className={`py-3 px-4 font-semibold text-slate-900 dark:text-white ${privacyMode ? 'privacy-blur' : ''}`}>
+                        {pac?.nombreCompleto || t.pacienteNombre || 'Paciente'}
                       </td>
                       <td className="py-3 px-4">
                         {sede && (
@@ -363,8 +334,8 @@ export const FinanzasView = ({
                       <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
                         {t.medioPago}
                       </td>
-                      <td className="py-3 px-4 text-right font-semibold font-mono text-emerald-600 dark:text-emerald-400">
-                        ${t.coseguroMonto?.toLocaleString('es-AR')}
+                      <td className={`py-3 px-4 text-right font-semibold font-mono text-emerald-600 dark:text-emerald-400 ${privacyMode ? 'privacy-blur' : ''}`}>
+                        ${Number(t.coseguroMonto || 0).toLocaleString('es-AR')}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span className={`badge text-[11px] ${

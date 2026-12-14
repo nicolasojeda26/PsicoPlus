@@ -129,7 +129,7 @@ export const Sidebar = ({
               {isPro ? (
                 <ProBadge text="PRO" size="xs" />
               ) : (
-                <span className="text-[10px] font-medium text-slate-500 border border-[var(--border-color)] px-1.5 py-px rounded-md">Free</span>
+                <span className="text-[10px] font-medium text-slate-500 border border-[var(--border-color)] px-1.5 py-px rounded-md">Gratis</span>
               )}
             </div>
           )}
@@ -260,6 +260,7 @@ export const Sidebar = ({
           onClick={() => setIsCollapsed(!isCollapsed)}
           className={`hidden md:flex items-center gap-2 h-8 rounded-lg text-[12px] text-slate-500 hover:text-slate-800 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] dark:hover:text-slate-200 transition-colors ${isCollapsed ? 'w-10 mx-auto justify-center' : 'w-full px-2.5'}`}
           title={isCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
+          aria-label={isCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
         >
           {isCollapsed ? <PanelLeftOpen size={15} /> : <><PanelLeftClose size={15} /> Colapsar</>}
         </button>

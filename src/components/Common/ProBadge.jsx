@@ -20,7 +20,6 @@ export const ProFeatureCard = ({
   title, 
   description, 
   onUpgrade, 
-  icon: Icon = Sparkles,
   compact = false 
 }) => {
   if (compact) {

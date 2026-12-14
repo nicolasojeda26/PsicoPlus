@@ -39,7 +39,8 @@ const ETIQUETA_FISCAL = {
   prueba: { texto: 'Prueba (homologación) · sin validez fiscal', clase: 'text-amber-600 dark:text-amber-400' },
   sin_validez: { texto: 'Sin CAE de ARCA · sin validez fiscal', clase: 'text-rose-600 dark:text-rose-400' },
 };
-import { useToast } from '../Common/Toast';
+import { useToast } from '../Common/useToast';
+import { useConfirm } from '../Common/useConfirm';
 
 export const FacturasView = ({
   facturas = [],
@@ -59,6 +60,7 @@ export const FacturasView = ({
   const [editingFactura, setEditingFactura] = useState(null);
   const [isAuthorizingArca, setIsAuthorizingArca] = useState(false);
   const toast = useToast();
+  const confirmDialog = useConfirm();
 
   // Form State
   const [modalidadEmision, setModalidadEmision] = useState('reintegro_paciente'); // 'reintegro_paciente' | 'directo_obra_social' | 'particular'
@@ -92,15 +94,10 @@ export const FacturasView = ({
   // Las facturas anuladas y las notas de crédito no suman en los totales.
   const esNotaCredito = (f) => Number(f.tipoComprobanteCodigo) === 13;
   const facturasVigentes = facturas.filter(f => f.estado !== 'Anulada' && !esNotaCredito(f));
-  const totalFacturado = facturasVigentes.reduce((acc, f) => acc + (f.total || 0), 0);
-  const totalCobrado = facturasVigentes.filter(f => f.estado === 'Cobrada').reduce((acc, f) => acc + (f.total || 0), 0);
-  const totalPendiente = facturasVigentes.filter(f => f.estado === 'Pendiente').reduce((acc, f) => acc + (f.total || 0), 0);
+  const totalFacturado = Math.round(facturasVigentes.reduce((acc, f) => acc + (Number(f.total) || 0), 0) * 100) / 100;
+  const totalCobrado = Math.round(facturasVigentes.filter(f => f.estado === 'Cobrada').reduce((acc, f) => acc + (Number(f.total) || 0), 0) * 100) / 100;
+  const totalPendiente = Math.round(facturasVigentes.filter(f => f.estado === 'Pendiente').reduce((acc, f) => acc + (Number(f.total) || 0), 0) * 100) / 100;
   const [anulandoId, setAnulandoId] = useState(null);
-
-  const hoyISO = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
 
   // Anula una factura autorizada emitiendo una Nota de Crédito C en ARCA por el total.
   const handleAnularConNC = async (factura) => {
@@ -113,16 +110,20 @@ export const FacturasView = ({
     const receptor = factura.docTipoReceptor
       ? { docTipo: Number(factura.docTipoReceptor), docNro: String(factura.pacienteDni || '').replace(/\D/g, '') || '0' }
       : documentoReceptor(factura.pacienteDni);
-    const ok = confirm(
-      `Se va a emitir en ARCA una Nota de Crédito C por $${Number(factura.total).toLocaleString('es-AR')} que anula la ${factura.tipoComprobante} ${factura.numeroFactura} (${factura.pacienteNombre}).\n\n`
-      + (ambienteConfig === 'produccion' ? 'Es un comprobante REAL y no se puede deshacer. ' : '')
-      + '¿Continuar?'
-    );
+    const ok = await confirmDialog.confirm({
+      title: 'Anular con Nota de Crédito C en ARCA',
+      message:
+        `Se va a emitir en ARCA una Nota de Crédito C por $${Number(factura.total).toLocaleString('es-AR')} que anula la ${factura.tipoComprobante} ${factura.numeroFactura} (${factura.pacienteNombre}).\n\n`
+        + (ambienteConfig === 'produccion' ? 'Es un comprobante REAL y no se puede deshacer. ' : '')
+        + '¿Continuar?',
+      confirmText: 'Emitir Nota de Crédito',
+      danger: true,
+    });
     if (!ok) return;
 
     setAnulandoId(factura.id);
     try {
-      const hoy = hoyISO();
+      const hoy = todayISO();
       const res = await autorizarComprobanteArca({
         config,
         comprobante: {
@@ -171,8 +172,13 @@ export const FacturasView = ({
   };
 
   // Para facturas que ya se anularon por fuera de PsicoPlus (por ejemplo, en Comprobantes en línea).
-  const handleMarcarAnulada = (factura) => {
-    const nc = prompt(`¿Con qué nota de crédito se anuló la ${factura.numeroFactura}? (ej. 0002-00000001)\nEsto NO emite nada en ARCA, solo la marca como anulada en PsicoPlus.`);
+  const handleMarcarAnulada = async (factura) => {
+    const nc = await confirmDialog.prompt({
+      title: `Marcar ${factura.numeroFactura} como anulada`,
+      message: '¿Con qué número de nota de crédito se anuló? Esto NO emite nada en ARCA, solo la marca como anulada en PsicoPlus.',
+      placeholder: 'Ej: 0002-00000001',
+      confirmText: 'Marcar como anulada',
+    });
     if (nc === null) return;
     onSaveFactura({ ...factura, estado: 'Anulada', anuladaPor: nc.trim() || 'NC emitida fuera de PsicoPlus' });
     toast.showInfo(`Factura ${factura.numeroFactura} marcada como anulada.`);
@@ -245,8 +251,9 @@ export const FacturasView = ({
         ? preselected.coseguroPactado 
         : 25000;
 
-      const descItem = preselected.obraSocialId !== 'particular' 
-        ? `Coseguro por Atención Psicológica (${preselected.obraSocialId.toUpperCase()}) - Cód. 33.01.01` 
+      const osId = preselected.obraSocialId || 'particular';
+      const descItem = osId !== 'particular' 
+        ? `Coseguro por Atención Psicológica (${osId.toUpperCase()}) - Cód. 33.01.01` 
         : 'Sesión de Psicoterapia Individual (Cód. 33.01.01)';
 
       setItems([{
@@ -269,10 +276,13 @@ export const FacturasView = ({
   };
 
   useEffect(() => {
-    if (preselectedPaciente) {
+    if (!preselectedPaciente) return;
+    const timer = setTimeout(() => {
       handleOpenNuevo(preselectedPaciente);
       if (onClearPreselectedPaciente) onClearPreselectedPaciente();
-    }
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preselectedPaciente]);
 
   const handleSelectPaciente = (pacId) => {
@@ -282,11 +292,12 @@ export const FacturasView = ({
       setFormPacienteNombre(p.nombreCompleto);
       setFormPacienteDni(p.dni || '');
       setFormNumeroAfiliado(p.numeroAfiliado || '');
-      setFormObraSocialId(p.obraSocialId || 'osde');
+      const osId = p.obraSocialId || 'particular';
+      setFormObraSocialId(osId);
       const precio = p.coseguroPactado !== undefined && p.coseguroPactado > 0 ? p.coseguroPactado : 25000;
       
-      const descItem = p.obraSocialId !== 'particular' 
-        ? `Coseguro por Atención Psicológica (${p.obraSocialId.toUpperCase()}) - Cód. 33.01.01` 
+      const descItem = osId !== 'particular' 
+        ? `Coseguro por Atención Psicológica (${osId.toUpperCase()}) - Cód. 33.01.01` 
         : 'Sesión de Psicoterapia Individual (Cód. 33.01.01)';
 
       setItems([{
@@ -391,7 +402,7 @@ export const FacturasView = ({
       fechaServicioHasta: formFechaServicioHasta,
       fechaVencimientoPago: formFechaVencimientoPago,
       obraSocialId: formObraSocialId,
-      obraSocialNombre: selectedOs ? selectedOs.sigla : formObraSocialId.toUpperCase(),
+      obraSocialNombre: selectedOs ? selectedOs.sigla : String(formObraSocialId || 'PARTICULAR').toUpperCase(),
       numeroAfiliado: formNumeroAfiliado,
       nomencladorCodigo: formNomencladorCodigo,
       concepto: items.map(i => i.descripcion).join(', '),
@@ -520,7 +531,7 @@ export const FacturasView = ({
     const paciente = pacientes.find(p => p.id === factura.pacienteId);
     const telefono = paciente?.telefono || '';
     if (!telefono) {
-      alert('El paciente no tiene un número de teléfono cargado.');
+      toast.showError('El paciente no tiene un número de teléfono cargado.');
       return;
     }
     const message = createFacturaNotificationMessage({
@@ -578,7 +589,7 @@ export const FacturasView = ({
             ${totalFacturado.toLocaleString('es-AR')}
           </h3>
           <p className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            {facturas.length} comprobantes emitidos
+            {facturasVigentes.length} comprobante{facturasVigentes.length === 1 ? '' : 's'} vigente{facturasVigentes.length === 1 ? '' : 's'}
           </p>
         </div>
 
@@ -663,6 +674,7 @@ export const FacturasView = ({
             <option value="Factura C">Factura C</option>
             <option value="Factura B">Factura B</option>
             <option value="Recibo de Honorarios">Recibo de Honorarios</option>
+            <option value="Nota de Crédito C">Nota de Crédito C</option>
           </select>
 
           <select
@@ -673,6 +685,8 @@ export const FacturasView = ({
             <option value="all">Todos los Estados</option>
             <option value="Cobrada">Cobradas</option>
             <option value="Pendiente">Pendientes</option>
+            <option value="Emitida">Emitidas (NC)</option>
+            <option value="Anulada">Anuladas</option>
           </select>
         </div>
       </div>
@@ -800,6 +814,7 @@ export const FacturasView = ({
                           <button
                             onClick={() => handleDownloadPDF(factura)}
                             title="Descargar PDF Oficial con QR de ARCA"
+                            aria-label={`Descargar PDF de ${factura.numeroFactura}`}
                             className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950 rounded-lg transition-colors border border-emerald-200 dark:border-emerald-900"
                           >
                             <Download size={13} />
@@ -828,22 +843,30 @@ export const FacturasView = ({
                           <button
                             onClick={() => handleSendWhatsapp(factura)}
                             title="Enviar aviso por WhatsApp"
+                            aria-label={`Enviar aviso por WhatsApp de ${factura.numeroFactura}`}
                             className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950 rounded-lg transition-colors border border-emerald-200 dark:border-emerald-900"
                           >
                             <MessageCircle size={13} />
                           </button>
 
                           <button
-                            onClick={() => {
+                            onClick={async () => {
                               if (factura.arcaAutorizado && factura.arcaAmbiente === 'produccion') {
                                 toast.showError('Este comprobante tiene CAE de ARCA: no se puede borrar. Para dejarlo sin efecto, anulalo con una Nota de Crédito.');
                                 return;
                               }
-                              if (confirm(`¿Eliminar la factura ${factura.numeroFactura}?`)) {
+                              const ok = await confirmDialog.confirm({
+                                title: 'Eliminar comprobante',
+                                message: `¿Seguro que querés eliminar el comprobante ${factura.numeroFactura}?`,
+                                confirmText: 'Eliminar',
+                                danger: true,
+                              });
+                              if (ok) {
                                 onDeleteFactura(factura.id);
                               }
                             }}
                             title="Eliminar Factura"
+                            aria-label={`Eliminar comprobante ${factura.numeroFactura}`}
                             className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950 rounded-lg transition-colors border border-rose-200 dark:border-rose-900"
                           >
                             <Trash2 size={13} />
@@ -882,6 +905,7 @@ export const FacturasView = ({
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
+                aria-label="Cerrar modal de facturación"
                 className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg"
               >
                 <X size={18} />
@@ -1190,8 +1214,8 @@ export const FacturasView = ({
 
                 <div className="space-y-2">
                   {items.map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/40 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
-                      <div className="flex-1">
+                    <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-slate-50 dark:bg-slate-800/40 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
+                      <div className="w-full sm:flex-1">
                         <input
                           type="text"
                           placeholder="Descripción de la prestación"
@@ -1212,7 +1236,7 @@ export const FacturasView = ({
                           required
                         />
                       </div>
-                      <div className="w-28">
+                      <div className="flex-1 sm:flex-none sm:w-28">
                         <input
                           type="number"
                           min="0"
@@ -1232,6 +1256,7 @@ export const FacturasView = ({
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(idx)}
+                          aria-label="Eliminar ítem"
                           className="p-1 text-rose-500 hover:bg-rose-50 rounded"
                         >
                           <Trash2 size={13} />

@@ -12,12 +12,12 @@ import {
 } from 'lucide-react';
 import { todayISO } from '../../lib/dates';
 import { generateConstanciaPDF } from '../../services/pdfGenerator';
+import { useConfirm } from '../Common/useConfirm';
 
 export const PacientesView = ({
   sedes,
   obrasSociales,
   pacientes,
-  turnos,
   config,
   privacyMode,
   selectedPaciente,
@@ -32,6 +32,8 @@ export const PacientesView = ({
   subscription = { plan: 'free' },
   onOpenUpgradeModal
 }) => {
+  const confirmDialog = useConfirm();
+  const defaultSedeId = sedes[0]?.id || '';
   const [searchTerm, setSearchTerm] = useState('');
   const [filterOS, setFilterOS] = useState('all');
   const [filterSede, setFilterSede] = useState('all');
@@ -40,20 +42,20 @@ export const PacientesView = ({
   // Estado para constancia personalizada
   const [constanciaFecha, setConstanciaFecha] = useState(todayISO);
   const [constanciaHora, setConstanciaHora] = useState('16:00');
-  const [constanciaSedeId, setConstanciaSedeId] = useState('sede-centro');
+  const [constanciaSedeId, setConstanciaSedeId] = useState(defaultSedeId);
 
   // Estado para Nueva Evolución Modal / Form
   const [isEvoModalOpen, setIsEvoModalOpen] = useState(false);
   const [evoFecha, setEvoFecha] = useState(todayISO());
   const [evoHora, setEvoHora] = useState('16:00');
-  const [evoSedeId, setEvoSedeId] = useState('sede-centro');
+  const [evoSedeId, setEvoSedeId] = useState(defaultSedeId);
   const [evoNumeroSesion, setEvoNumeroSesion] = useState(1);
   const [evoMotivo, setEvoMotivo] = useState('');
   const [evoObservaciones, setEvoObservaciones] = useState('');
   const [evoIntervenciones, setEvoIntervenciones] = useState('');
   const [evoTareas, setEvoTareas] = useState('');
   const [evoPagoEstado, setEvoPagoEstado] = useState('Cobrado');
-  const [evoMontoCoseguro, setEvoMontoCoseguro] = useState(3000);
+  const [evoMontoCoseguro, setEvoMontoCoseguro] = useState(0);
 
   // Form State para Nuevo / Editar Paciente
   const [formData, setFormData] = useState({
@@ -62,14 +64,14 @@ export const PacientesView = ({
     fechaNacimiento: '',
     telefono: '',
     email: '',
-    sedeHabitualId: 'sede-centro',
-    obraSocialId: 'ioscor',
+    sedeHabitualId: defaultSedeId,
+    obraSocialId: 'particular',
     numeroAfiliado: '',
     numeroOrden: '',
     vencimientoOrden: '',
     sesionesAutorizadas: 10,
     sesionesConsumidas: 0,
-    coseguroPactado: 3000,
+    coseguroPactado: 0,
     contactoEmergencia: '',
     motivoConsulta: '',
     diagnosticoPresuntivo: '',
@@ -102,20 +104,21 @@ export const PacientesView = ({
       return;
     }
 
+    const osInicial = obrasSociales.find(o => o.id === 'particular') || obrasSociales[0];
     setFormData({
       nombreCompleto: '',
       dni: '',
       fechaNacimiento: '',
-      telefono: '+54 9 379 ',
+      telefono: '',
       email: '',
-      sedeHabitualId: 'sede-centro',
-      obraSocialId: 'ioscor',
+      sedeHabitualId: defaultSedeId,
+      obraSocialId: osInicial?.id || 'particular',
       numeroAfiliado: '',
       numeroOrden: '',
-      vencimientoOrden: '2026-12-31',
-      sesionesAutorizadas: 10,
+      vencimientoOrden: '',
+      sesionesAutorizadas: osInicial?.sesionesPorOrdenDefault || 10,
       sesionesConsumidas: 0,
-      coseguroPactado: 3000,
+      coseguroPactado: osInicial?.id === 'particular' ? (osInicial.arancelSesion || 0) : (osInicial?.coseguroRecomendado || 0),
       contactoEmergencia: '',
       motivoConsulta: '',
       diagnosticoPresuntivo: '',
@@ -136,9 +139,10 @@ export const PacientesView = ({
     const pacienteToSave = {
       ...formData,
       id: formData.id || `pac-${Date.now()}`,
-      sesionesAutorizadas: Number(formData.sesionesAutorizadas),
-      sesionesConsumidas: Number(formData.sesionesConsumidas),
-      coseguroPactado: Number(formData.coseguroPactado),
+      sedeHabitualId: formData.sedeHabitualId || defaultSedeId,
+      sesionesAutorizadas: Math.max(0, Number(formData.sesionesAutorizadas) || 0),
+      sesionesConsumidas: Math.max(0, Number(formData.sesionesConsumidas) || 0),
+      coseguroPactado: Math.max(0, Number(formData.coseguroPactado) || 0),
       evoluciones: formData.evoluciones || [],
     };
     onSavePaciente(pacienteToSave);
@@ -149,7 +153,7 @@ export const PacientesView = ({
     if (!selectedPaciente) return;
     const proxSesionNum = (selectedPaciente.evoluciones?.length || 0) + 1;
     setEvoNumeroSesion(proxSesionNum);
-    setEvoSedeId(selectedPaciente.sedeHabitualId || 'sede-centro');
+    setEvoSedeId(selectedPaciente.sedeHabitualId || defaultSedeId);
     setEvoMontoCoseguro(selectedPaciente.coseguroPactado || 0);
     setEvoMotivo('');
     setEvoObservaciones('');
@@ -250,6 +254,26 @@ export const PacientesView = ({
       </div>
 
       {/* Lista / Grid de Pacientes */}
+      {filteredPacientes.length === 0 ? (
+        <div className="glass-card rounded-2xl text-center py-14 px-4 space-y-2">
+          <Users size={36} className="mx-auto text-emerald-600/50" />
+          <h3 className="font-semibold text-sm text-slate-800 dark:text-slate-100">
+            {pacientes.length === 0 ? 'Todavía no tenés pacientes cargados' : 'No se encontraron pacientes'}
+          </h3>
+          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            {pacientes.length === 0
+              ? 'Agregá tu primer paciente para llevar su ficha clínica, evoluciones y control de sesiones.'
+              : 'Probá ajustando el texto de búsqueda o los filtros de obra social y sede.'}
+          </p>
+          {pacientes.length === 0 && (
+            <div className="pt-2">
+              <button onClick={handleOpenCreate} className="btn btn-primary text-xs">
+                <Plus size={14} /> Agregar primer paciente
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredPacientes.map((pac) => {
           const os = getObraSocialById(pac.obraSocialId);
@@ -329,7 +353,7 @@ export const PacientesView = ({
                         className={`h-1.5 rounded-full transition-all ${
                           isAlerta ? 'bg-gradient-to-r from-amber-400 to-amber-500' : 'bg-gradient-to-r from-emerald-400 to-teal-400'
                         }`}
-                        style={{ width: `${Math.min(100, (pac.sesionesConsumidas / pac.sesionesAutorizadas) * 100)}%` }}
+                        style={{ width: `${pac.sesionesAutorizadas > 0 ? Math.min(100, ((pac.sesionesConsumidas || 0) / pac.sesionesAutorizadas) * 100) : 0}%` }}
                       />
                     </div>
                   </div>
@@ -352,11 +376,12 @@ export const PacientesView = ({
           );
         })}
       </div>
+      )}
 
       {/* DRAWER / MODAL DE FICHA CLÍNICA */}
       {selectedPaciente && (
         <div className="modal-backdrop">
-          <div className="card max-w-3xl w-full p-5 sm:p-6 shadow-[var(--shadow-hover)] space-y-4 max-h-[92vh] overflow-y-auto">
+          <div className="relative card max-w-3xl w-full p-5 sm:p-6 shadow-[var(--shadow-hover)] space-y-4 max-h-[92vh] overflow-y-auto">
             
             {/* Header del Perfil */}
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
@@ -395,8 +420,14 @@ export const PacientesView = ({
                 </button>
                 {onDeletePaciente && (
                   <button
-                    onClick={() => {
-                      if (window.confirm(`¿Estás seguro/a de eliminar al paciente ${selectedPaciente.nombreCompleto}? Esta acción no se puede deshacer.`)) {
+                    onClick={async () => {
+                      const ok = await confirmDialog.confirm({
+                        title: 'Eliminar paciente',
+                        message: `¿Seguro que querés eliminar al paciente ${selectedPaciente.nombreCompleto}? Esta acción no se puede deshacer.`,
+                        confirmText: 'Eliminar',
+                        danger: true,
+                      });
+                      if (ok) {
                         onDeletePaciente(selectedPaciente.id);
                         onSelectPaciente(null);
                       }
@@ -697,14 +728,14 @@ export const PacientesView = ({
                 <FileText size={16} className="text-emerald-600" />
                 Registrar Evolución Clínica
               </h3>
-              <button onClick={() => setIsEvoModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => setIsEvoModalOpen(false)} aria-label="Cerrar nueva evolución" className="text-slate-400 hover:text-slate-600">
                 <XCircle size={17} />
               </button>
             </div>
 
             <form onSubmit={handleSaveEvolucionSubmit} className="space-y-3 text-xs">
               
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
                   <label className="block font-semibold mb-1">Fecha</label>
                   <input
@@ -838,14 +869,14 @@ export const PacientesView = ({
               <h3 className="text-base font-semibold font-display text-slate-900 dark:text-white">
                 {formData.id ? 'Editar Paciente' : 'Nuevo Paciente'}
               </h3>
-              <button onClick={onCloseCreateModal} className="text-slate-400 hover:text-slate-600">
+              <button onClick={onCloseCreateModal} aria-label="Cerrar formulario de paciente" className="text-slate-400 hover:text-slate-600">
                 <XCircle size={18} />
               </button>
             </div>
 
             <form onSubmit={handleSavePacienteSubmit} className="space-y-3.5 text-xs">
               
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold mb-1">Nombre Completo *</label>
                   <input
@@ -871,7 +902,7 @@ export const PacientesView = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold mb-1">Teléfono (WhatsApp)</label>
                   <input
@@ -879,7 +910,7 @@ export const PacientesView = ({
                     value={formData.telefono}
                     onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
                     className="input-field font-mono"
-                    placeholder="+54 9 379 4xxxxxx"
+                    placeholder="+54 9 11 4xxxxxx"
                   />
                 </div>
 
@@ -896,7 +927,7 @@ export const PacientesView = ({
               </div>
 
               {/* Cobertura y Sedes */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
                 <div>
                   <label className="block font-semibold mb-1">Obra Social *</label>
                   <select
@@ -972,7 +1003,7 @@ export const PacientesView = ({
               </div>
 
               {/* Sede habitual y contacto de emergencia */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold mb-1">Sede Habitual</label>
                   <select

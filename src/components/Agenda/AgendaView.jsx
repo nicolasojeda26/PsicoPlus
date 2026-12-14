@@ -13,7 +13,10 @@ import {
 } from 'lucide-react';
 import { todayISO } from '../../lib/dates';
 import { portalUrl } from '../../services/portalCloud';
-import { generateWhatsappLink, createReminderMessage } from '../../services/whatsapp';
+import { generateWhatsappLink, createReminderMessage, extractOnlineLink } from '../../services/whatsapp';
+import { copyToClipboard } from '../../lib/clipboard';
+import { useToast } from '../Common/useToast';
+import { useConfirm } from '../Common/useConfirm';
 
 export const AgendaView = ({
   sedes,
@@ -33,37 +36,45 @@ export const AgendaView = ({
   portalId = null,
   onOpenPortal = null
 }) => {
-  const [filterSede, setFilterSede] = useState(selectedSedeId || 'all');
+  const toast = useToast();
+  const confirmDialog = useConfirm();
+  const [localSede, setLocalSede] = useState(null);
+  const [lastPropSede, setLastPropSede] = useState(selectedSedeId);
+  if (selectedSedeId !== lastPropSede) {
+    setLastPropSede(selectedSedeId);
+    setLocalSede(null);
+  }
+  const filterSede = localSede ?? (selectedSedeId || 'all');
+  const setFilterSede = (val) => setLocalSede(val);
+
   const [filterEstado, setFilterEstado] = useState('all');
   const [selectedFecha, setSelectedFecha] = useState(todayISO());
-  const [agendaViewMode, setAgendaViewMode] = useState('grid'); // 'grid' | 'list'
+  const [agendaViewMode, setAgendaViewMode] = useState('list'); // 'grid' | 'list'
   const [editingTurno, setEditingTurno] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const defaultSedeId = sedes[0]?.id || '';
+
   // Form State para Nuevo / Editar Turno
-  const [formPacienteId, setFormPacienteId] = useState('');
+  const [formPacienteId, setFormPacienteId] = useState(pacientes[0]?.id || '');
   const [formFecha, setFormFecha] = useState(todayISO());
   const [formHoraInicio, setFormHoraInicio] = useState('15:00');
   const [formHoraFin, setFormHoraFin] = useState('15:45');
-  const [formSedeId, setFormSedeId] = useState('sede-centro');
+  const [formSedeId, setFormSedeId] = useState(defaultSedeId);
   const [formModalidad, setFormModalidad] = useState('Presencial');
   const [formEstado, setFormEstado] = useState('Confirmado');
-  const [formCoseguroMonto, setFormCoseguroMonto] = useState(0);
+  const [formCoseguroMonto, setFormCoseguroMonto] = useState(pacientes[0]?.coseguroPactado ?? 0);
   const [formCoseguroEstado, setFormCoseguroEstado] = useState('Pendiente');
   const [formMedioPago, setFormMedioPago] = useState('Efectivo');
   const [formNotas, setFormNotas] = useState('');
-
-  // Sincronizar filtro si cambia desde el header
-  React.useEffect(() => {
-    if (selectedSedeId) setFilterSede(selectedSedeId);
-  }, [selectedSedeId]);
 
   // Al seleccionar paciente en el modal, auto-completar coseguro y sede habitual
   const handlePacienteChange = (pacId) => {
     setFormPacienteId(pacId);
     const pac = pacientes.find(p => p.id === pacId);
     if (pac) {
-      setFormSedeId(pac.sedeHabitualId || 'sede-centro');
+      const validSede = sedes.some(s => s.id === pac.sedeHabitualId) ? pac.sedeHabitualId : defaultSedeId;
+      setFormSedeId(validSede);
       setFormCoseguroMonto(pac.coseguroPactado !== undefined ? pac.coseguroPactado : 0);
     }
   };
@@ -74,7 +85,7 @@ export const AgendaView = ({
     setFormFecha(turno.fecha);
     setFormHoraInicio(turno.horaInicio);
     setFormHoraFin(turno.horaFin);
-    setFormSedeId(turno.sedeId);
+    setFormSedeId(turno.sedeId || defaultSedeId);
     setFormModalidad(turno.modalidad);
     setFormEstado(turno.estado);
     setFormCoseguroMonto(turno.coseguroMonto || 0);
@@ -86,27 +97,32 @@ export const AgendaView = ({
 
   const handleResetForm = () => {
     setEditingTurno(null);
-    setFormPacienteId(pacientes[0]?.id || '');
-    setFormFecha(todayISO());
+    const firstPac = pacientes[0];
+    setFormPacienteId(firstPac?.id || '');
+    setFormFecha(selectedFecha || todayISO());
     setFormHoraInicio('15:00');
     setFormHoraFin('15:45');
-    setFormSedeId('sede-centro');
+    setFormSedeId(
+      firstPac && sedes.some(s => s.id === firstPac.sedeHabitualId)
+        ? firstPac.sedeHabitualId
+        : defaultSedeId
+    );
     setFormModalidad('Presencial');
     setFormEstado('Confirmado');
-    setFormCoseguroMonto(3000);
+    setFormCoseguroMonto(firstPac?.coseguroPactado ?? 0);
     setFormCoseguroEstado('Pendiente');
     setFormMedioPago('Efectivo');
     setFormNotas('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formPacienteId) {
-      alert('Por favor, selecciona un paciente.');
+      toast.showError('Por favor, seleccioná un paciente.');
       return;
     }
     if (formHoraFin && formHoraInicio && formHoraFin <= formHoraInicio) {
-      alert('La hora de fin tiene que ser posterior a la de inicio.');
+      toast.showError('La hora de fin tiene que ser posterior a la de inicio.');
       return;
     }
 
@@ -124,7 +140,12 @@ export const AgendaView = ({
       });
       if (choque) {
         const quien = pacientes.find(p => p.id === choque.pacienteId)?.nombreCompleto || choque.pacienteNombre || 'otro paciente';
-        if (!confirm(`Ya hay un turno de ${quien} de ${choque.horaInicio} a ${choque.horaFin || '?'} ese día. ¿Agendar igual?`)) return;
+        const ok = await confirmDialog.confirm({
+          title: 'Superposición horaria detectada',
+          message: `Ya hay un turno de ${quien} de ${choque.horaInicio} a ${choque.horaFin || '?'} ese día. ¿Querés agendarlo igual?`,
+          confirmText: 'Agendar igual',
+        });
+        if (!ok) return;
       }
     }
 
@@ -134,30 +155,36 @@ export const AgendaView = ({
       fecha: formFecha,
       horaInicio: formHoraInicio,
       horaFin: formHoraFin,
-      sedeId: formSedeId,
+      sedeId: formSedeId || defaultSedeId,
       modalidad: formModalidad,
       estado: formEstado,
-      coseguroMonto: Number(formCoseguroMonto),
+      coseguroMonto: Number(formCoseguroMonto) || 0,
       coseguroEstado: formCoseguroEstado,
       medioPago: formMedioPago,
       notas: formNotas,
     };
 
     onSaveTurno(nuevoTurnoData);
+    toast.showSuccess(editingTurno ? 'Turno actualizado.' : 'Turno agendado correctamente.');
     onCloseModal();
     handleResetForm();
   };
 
-  const handleCopyPortalLink = () => {
+  const handleCopyPortalLink = async () => {
     // El link tiene que llevar el id de la cuenta; sin él, el paciente ve un aviso de link viejo.
     if (!portalId) {
       if (onOpenPortal) onOpenPortal();
       return;
     }
     const url = portalUrl(portalId);
-    navigator.clipboard?.writeText(url);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      setCopiedLink(true);
+      toast.showSuccess('Enlace de reservas copiado.');
+      setTimeout(() => setCopiedLink(false), 2000);
+    } else {
+      toast.showError('No se pudo copiar automáticamente el enlace.');
+    }
   };
 
   // Filtrado de turnos
@@ -301,12 +328,87 @@ export const AgendaView = ({
 
       </div>
 
-      {/* Lista de Turnos */}
+      {/* Lista o Grilla Horaria de Turnos */}
       {filteredTurnos.length === 0 ? (
         <div className="glass-card rounded-2xl text-center py-14 text-slate-400">
           <Clock size={40} className="mx-auto mb-2 text-emerald-500/60" />
           <h3 className="font-semibold text-sm text-slate-700 dark:text-slate-200">No hay turnos para los filtros seleccionados</h3>
-          <p className="text-xs text-slate-500 mt-1">Prueba cambiando la fecha o agendando un nuevo turno.</p>
+          <p className="text-xs text-slate-500 mt-1">Probá cambiando la fecha o agendando un nuevo turno.</p>
+        </div>
+      ) : agendaViewMode === 'grid' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {filteredTurnos.map((turno) => {
+            const pac = getPacienteById(turno.pacienteId);
+            const os = pac ? getObraSocialById(pac.obraSocialId) : null;
+            const sede = getSedeById(turno.sedeId);
+            const pacNombre = pac?.nombreCompleto || turno.pacienteNombre || 'Paciente';
+            const pacOs = os?.nombre || turno.pacienteObraSocial || 'Particular';
+            const isWebRequested = turno.estado === 'Solicitado (Web)';
+            return (
+              <div
+                key={turno.id}
+                className={`glass-card p-4 rounded-2xl flex flex-col justify-between gap-3 border-t-4 ${
+                  isWebRequested ? 'border-t-teal-500' : turno.estado === 'Atendido' ? 'border-t-emerald-500' : turno.estado === 'Confirmado' ? 'border-t-sky-500' : turno.estado === 'Por Confirmar' ? 'border-t-amber-500' : 'border-t-rose-500'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200">
+                      {turno.horaInicio}–{turno.horaFin}
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-400">{turno.fecha}</span>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => pac && onOpenPacienteDetalle(pac)}
+                      className={`font-semibold text-sm text-left text-slate-900 dark:text-white hover:text-emerald-600 transition-colors ${privacyMode ? 'privacy-blur' : ''}`}
+                    >
+                      {pacNombre}
+                    </button>
+                    <p className="text-[11.5px] text-slate-500 mt-0.5">
+                      {pacOs} · {turno.modalidad}{sede ? ` · ${sede.nombre.split('-')[0].trim()}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <span className={`font-mono font-semibold text-slate-700 dark:text-slate-200 ${privacyMode ? 'privacy-blur' : ''}`}>
+                      ${Number(turno.coseguroMonto || 0).toLocaleString('es-AR')}
+                    </span>
+                    <span className={`status-pill ${
+                      isWebRequested || turno.estado === 'Por Confirmar' ? 'warning' :
+                      turno.estado === 'Atendido' ? 'success' :
+                      turno.estado === 'Confirmado' ? 'info' : 'danger'
+                    }`}>
+                      {turno.estado}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <select
+                    value={turno.estado}
+                    onChange={(e) => onActualizarTurnoEstado(turno.id, e.target.value)}
+                    aria-label={`Cambiar estado del turno de ${pacNombre}`}
+                    className="input-field !min-h-8 py-1 px-2 text-[11.5px] w-auto flex-1 font-medium"
+                  >
+                    {isWebRequested && <option value="Solicitado (Web)">Solicitado (Web)</option>}
+                    <option value="Confirmado">Confirmado</option>
+                    <option value="Atendido">Atendido</option>
+                    <option value="Por Confirmar">Por Confirmar</option>
+                    <option value="Cancelado">Cancelado</option>
+                    <option value="Ausente con aviso">Ausente c/ aviso</option>
+                    <option value="Ausente sin aviso">Ausente s/ aviso</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(turno)}
+                    className="btn btn-secondary !min-h-8 text-[11.5px] py-1 px-2.5"
+                  >
+                    Editar
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3">
@@ -340,7 +442,7 @@ export const AgendaView = ({
                     hora: turno.horaInicio,
                     sedeNombre: sede?.nombre,
                     modalidad: turno.modalidad,
-                    linkOnline: turno.notas?.includes('meet') ? turno.notas : 'https://meet.google.com/psico-ctes'
+                    linkOnline: extractOnlineLink(turno.notas)
                   })
             ) : '#';
 
@@ -445,8 +547,10 @@ export const AgendaView = ({
                   <select
                     value={turno.estado}
                     onChange={(e) => onActualizarTurnoEstado(turno.id, e.target.value)}
+                    aria-label={`Estado del turno de ${pacNombre}`}
                     className="input-field py-1.5 px-2.5 text-xs w-auto font-semibold"
                   >
+                    {isWebRequested && <option value="Solicitado (Web)">Solicitado (Web)</option>}
                     <option value="Confirmado">Confirmado</option>
                     <option value="Atendido">Atendido</option>
                     <option value="Por Confirmar">Por Confirmar</option>
@@ -477,11 +581,18 @@ export const AgendaView = ({
                   </button>
 
                   <button
-                    onClick={() => {
-                      if (confirm('¿Deseas eliminar este turno de la agenda?')) {
+                    onClick={async () => {
+                      const ok = await confirmDialog.confirm({
+                        title: 'Eliminar turno',
+                        message: `¿Querés eliminar el turno de ${pacNombre} (${turno.fecha} ${turno.horaInicio} hs)?`,
+                        confirmText: 'Eliminar',
+                        danger: true,
+                      });
+                      if (ok) {
                         onDeleteTurno(turno.id);
                       }
                     }}
+                    aria-label={`Eliminar turno de ${pacNombre}`}
                     className="p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                     title="Eliminar turno"
                   >
@@ -504,7 +615,7 @@ export const AgendaView = ({
               <h3 className="text-base font-semibold font-display text-slate-900 dark:text-white">
                 {editingTurno ? 'Editar Turno' : 'Agendar Nuevo Turno'}
               </h3>
-              <button onClick={onCloseModal} className="text-slate-400 hover:text-slate-600">
+              <button onClick={onCloseModal} aria-label="Cerrar modal de turno" className="text-slate-400 hover:text-slate-600">
                 <XCircle size={18} />
               </button>
             </div>
@@ -532,7 +643,7 @@ export const AgendaView = ({
               </div>
 
               {/* Sede y Modalidad */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Sede de Atención *
@@ -565,7 +676,7 @@ export const AgendaView = ({
               </div>
 
               {/* Fecha y Horarios */}
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Fecha *
@@ -606,7 +717,7 @@ export const AgendaView = ({
               </div>
 
               {/* Estado y Coseguro */}
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Estado

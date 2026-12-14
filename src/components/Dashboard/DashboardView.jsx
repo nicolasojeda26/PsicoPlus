@@ -18,16 +18,15 @@ import {
 } from 'lucide-react';
 import { sedeTone } from '../../lib/tones';
 import { todayISO, addDaysISO, parseISODate, periodoLabel } from '../../lib/dates';
-import { generateWhatsappLink, createReminderMessage, createOrderAlertMessage } from '../../services/whatsapp';
+import { generateWhatsappLink, createReminderMessage, createOrderAlertMessage, extractOnlineLink } from '../../services/whatsapp';
 
-const money = (value) => `$${(value || 0).toLocaleString('es-AR')}`;
+const money = (value) => `$${(Math.round((Number(value) || 0) * 100) / 100).toLocaleString('es-AR')}`;
 
 export const DashboardView = ({
   sedes = [],
   obrasSociales = [],
   pacientes = [],
   turnos = [],
-  liquidaciones = [],
   config = {},
   selectedSedeId = 'all',
   privacyMode = false,
@@ -96,22 +95,27 @@ export const DashboardView = ({
     (p) => p.obraSocialId !== 'particular' && ((p.sesionesAutorizadas || 10) - (p.sesionesConsumidas || 0)) <= 2
   );
   const solicitudes = turnos.filter((t) => t.estado === 'Solicitado (Web)');
-  const ingresosCoseguros = turnosDelDia
+  const turnosActivosDelDia = turnosDelDia.filter((t) => t.estado !== 'Cancelado');
+  const ingresosCoseguros = turnosActivosDelDia
     .filter((t) => t.coseguroEstado === 'Cobrado')
-    .reduce((sum, t) => sum + (t.coseguroMonto || 0), 0);
-  const totalCosegurosPendientes = turnosDelDia
+    .reduce((sum, t) => sum + (Number(t.coseguroMonto) || 0), 0);
+  const totalCosegurosPendientes = turnosActivosDelDia
     .filter((t) => t.coseguroEstado === 'Pendiente')
-    .reduce((sum, t) => sum + (t.coseguroMonto || 0), 0);
+    .reduce((sum, t) => sum + (Number(t.coseguroMonto) || 0), 0);
 
   // Spotlight Next Patient
-  const nextPatientTurno = turnosDelDia.find((t) => t.estado === 'Confirmado' || t.estado === 'En Espera') || turnosDelDia[0];
+  const nextPatientTurno = turnosActivosDelDia.find((t) => t.estado === 'Confirmado' || t.estado === 'En Espera') || turnosActivosDelDia[0];
   const nextPatient = nextPatientTurno ? getPaciente(nextPatientTurno.pacienteId) : null;
   const nextPatientOS = nextPatient ? getObraSocial(nextPatient.obraSocialId) : null;
 
-  // Timeline hours
-  const timelineHours = [
+  // Timeline hours: base 09..19 + cualquier hora con turnos agendados (ej. 08:00, 13:00, 20:00)
+  const baseHours = [
     '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'
   ];
+  const extraHours = turnosDelDia
+    .map((t) => (t.horaInicio ? `${t.horaInicio.slice(0, 2)}:00` : ''))
+    .filter((h) => /^\d{2}:00$/.test(h));
+  const timelineHours = [...new Set([...baseHours, ...extraHours])].sort();
 
   // Helper for appointments count per day in strip
   const countTurnosDay = (fecha) => turnosPorSede.filter((t) => t.fecha === fecha).length;
@@ -322,9 +326,7 @@ export const DashboardView = ({
                                   hora: turno.horaInicio,
                                   sedeNombre: sedeTurno?.nombre,
                                   modalidad: turno.modalidad,
-                                  linkOnline: turno.notas?.includes('meet')
-                                    ? turno.notas
-                                    : 'https://meet.google.com/psico-ctes',
+                                  linkOnline: extractOnlineLink(turno.notas),
                                 })
                               )
                             : '#';
@@ -599,7 +601,7 @@ export const DashboardView = ({
                   const waAlertLink = pac.telefono
                     ? generateWhatsappLink(
                         pac.telefono,
-                        createOrderAlertMessage(config.plantillaMensajeAlertaOrden, {
+                        createOrderAlertMessage(config.plantillaMensajeOrden || config.plantillaMensajeAlertaOrden, {
                           pacienteNombre: pac.nombreCompleto,
                           obraSocialNombre: os?.nombre || 'tu obra social',
                           sesionesRestantes: disponibles,

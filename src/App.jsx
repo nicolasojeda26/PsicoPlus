@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getStoredData, saveToStorage, completarObrasSociales, setDataNamespace } from './services/storage';
 import { getSubscriptionData, saveSubscriptionData, getEffectiveSubscription } from './services/subscription';
-import { getCurrentUser, setCurrentUser, DEMO_USER } from './services/auth';
+import { getCurrentUser, setCurrentUser, clearCurrentUser, DEMO_USER } from './services/auth';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/Dashboard/DashboardView';
@@ -13,7 +13,10 @@ import { FinanzasView } from './components/Finanzas/FinanzasView';
 import { PortalTurnosView } from './components/PortalPacientes/PortalTurnosView';
 import { ConfiguracionView } from './components/Configuracion/ConfiguracionView';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { ToastProvider, useToast } from './components/Common/Toast';
+import { ToastProvider } from './components/Common/Toast';
+import { useToast } from './components/Common/useToast';
+import { ConfirmProvider } from './components/Common/ConfirmDialog';
+import { useConfirm } from './components/Common/useConfirm';
 import { CommandPalette } from './components/Common/CommandPalette';
 import { UpgradeModal } from './components/Common/UpgradeModal';
 import { AuthModal } from './components/Auth/AuthModal';
@@ -24,8 +27,8 @@ import { CookieConsentBanner } from './components/Common/CookieConsentBanner';
 import { ErrorBoundary } from './components/Common/ErrorBoundary';
 import { isSupabaseConfigured } from './lib/supabase';
 import { sanitizarSolicitud } from './lib/agendaPortal';
-import { getPortalId, armarDatosPortal, publicarPortal, cargarPortal, enviarSolicitud, recibirSolicitudes, borrarSolicitudes } from './services/portalCloud';
-import { hasCloudSession, loadCloudSettings, saveCloudSettings, closeCloudSession } from './services/cloudSettings';
+import { getPortalId, armarDatosPortal, publicarPortal, cargarPortal, enviarSolicitud, recibirSolicitudes, borrarSolicitudes, resetPortalCache } from './services/portalCloud';
+import { hasCloudSession, loadCloudSettingsResult, saveCloudSettings, closeCloudSession } from './services/cloudSettings';
 import './App.css';
 
 // Datos de un usuario: activa su espacio en el navegador y completa el perfil si está vacío.
@@ -39,17 +42,20 @@ const datosDeCuenta = (user) => {
 };
 
 export function AppContent() {
-  // Se lee una sola vez al montar (antes se re-leía todo localStorage en cada render).
-  const [initial] = useState(() => datosDeCuenta(getCurrentUser()));
-  const toast = useToast();
-
-  // Detect URL parameters
+  // Detect URL parameters first so ?demo=true nunca carga datos de otra cuenta.
   const urlParams = new URLSearchParams(window.location.search);
   const isDirectPortal = urlParams.get('portal') === 'paciente' || urlParams.get('portal') === 'turnos' || urlParams.get('reserva') === 'true';
   const isDirectLanding = urlParams.get('landing') === 'true';
-  const isDirectApp = urlParams.get('app') === 'true' || urlParams.get('demo') === 'true';
+  const isDirectDemo = urlParams.get('demo') === 'true';
+  const isDirectApp = urlParams.get('app') === 'true' || isDirectDemo;
   // Link del portal con la cuenta del profesional: ?portal=paciente&p=<id>
   const portalParamId = isDirectPortal ? urlParams.get('p') : null;
+
+  // Se lee una sola vez al montar (antes se re-leía todo localStorage en cada render).
+  const [initialUser] = useState(() => (isDirectDemo ? DEMO_USER : getCurrentUser()));
+  const [initial] = useState(() => datosDeCuenta(initialUser));
+  const toast = useToast();
+  const confirmDialog = useConfirm();
 
   // Visitantes nuevos (sin sesión guardada) ven primero la landing pública.
   let hasStoredSession = false;
@@ -69,6 +75,8 @@ export function AppContent() {
       ? 'app'
       : 'landing'
   );
+  const [isPortalDemoPreview, setIsPortalDemoPreview] = useState(false);
+  const [configSyncVersion, setConfigSyncVersion] = useState(0);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedSedeId, setSelectedSedeId] = useState('all');
   const [privacyMode, setPrivacyMode] = useState(false);
@@ -77,7 +85,7 @@ export function AppContent() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   // User & Subscription state
-  const [currentUser, setCurUser] = useState(getCurrentUser);
+  const [currentUser, setCurUser] = useState(initialUser);
   const [storedSubscription, setSubscription] = useState(getSubscriptionData);
   const subscription = getEffectiveSubscription(currentUser, storedSubscription);
 
@@ -118,6 +126,7 @@ export function AppContent() {
 
   // Cambia de cuenta (login, demo o cierre de sesión): carga solo los datos de esa cuenta.
   const cargarCuenta = (user) => {
+    resetPortalCache();
     const data = datosDeCuenta(user);
     setSedes(data.sedes);
     setObrasSociales(data.obrasSociales);
@@ -131,6 +140,7 @@ export function AppContent() {
     setFacturaPreselectedPaciente(null);
     setSelectedSedeId('all');
     setPortalId(null);
+    setConfigSyncVersion((v) => v + 1);
     return { ...data, subscription: getSubscriptionData() };
   };
 
@@ -143,23 +153,34 @@ export function AppContent() {
       saveToStorage('psicoplus_obras_sociales_v1', obras);
     }
     if (data.subscription) { setSubscription(data.subscription); saveSubscriptionData(data.subscription); }
+    setConfigSyncVersion((v) => v + 1);
   };
 
   // Trae la configuración guardada en la cuenta; si la cuenta todavía no tiene, sube la de este navegador.
   const syncFromCloud = async (user, local) => {
-    if (!user || user.isDemo) { setCloudStatus('local'); return; }
-    if (!(await hasCloudSession(user.email))) { setCloudStatus('local'); return; }
-    setCloudStatus('syncing');
-    const remota = await loadCloudSettings();
-    if (remota && (remota.config || remota.sedes || remota.obrasSociales || remota.subscription)) {
-      applyCloudSettings(remota);
-      setCloudStatus('synced');
-      setPortalId(await getPortalId());
-      return;
+    try {
+      if (!user || user.isDemo) { setCloudStatus('local'); return; }
+      if (!(await hasCloudSession(user.email))) { setCloudStatus('local'); return; }
+      setCloudStatus('syncing');
+      const remotaRes = await loadCloudSettingsResult();
+      if (!remotaRes.ok) {
+        setCloudStatus('error');
+        return;
+      }
+      const remota = remotaRes.data;
+      if (remota && (remota.config || remota.sedes || remota.obrasSociales || remota.subscription)) {
+        applyCloudSettings(remota);
+        setCloudStatus('synced');
+        setPortalId(await getPortalId());
+        return;
+      }
+      const res = await saveCloudSettings(local);
+      setCloudStatus(res.ok ? 'synced' : 'error');
+      if (res.ok) setPortalId(await getPortalId());
+    } catch (err) {
+      console.error('Error sincronizando cuenta:', err);
+      setCloudStatus('error');
     }
-    const res = await saveCloudSettings(local);
-    setCloudStatus(res.ok ? 'synced' : 'error');
-    if (res.ok) setPortalId(await getPortalId());
   };
 
   const pushToCloud = async (parcial) => {
@@ -173,7 +194,7 @@ export function AppContent() {
   // Al abrir la app con una sesión ya iniciada, se trae la última configuración de la cuenta.
   useEffect(() => {
     if (portalParamId) return; // el paciente no tiene sesión: el portal se carga aparte
-    syncFromCloud(currentUser, { config, sedes, obrasSociales, subscription: storedSubscription });
+    syncFromCloud(currentUser, { config, sedes, obrasSociales, subscription: storedSubscription }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -189,7 +210,7 @@ export function AppContent() {
   useEffect(() => {
     if (cloudStatus !== 'synced' || !portalId || currentUser?.isDemo) return;
     const timer = setTimeout(() => {
-      publicarPortal(armarDatosPortal({ config, sedes, obrasSociales, turnos }));
+      publicarPortal(armarDatosPortal({ config, sedes, obrasSociales, turnos })).catch(() => {});
     }, 1500);
     return () => clearTimeout(timer);
   }, [cloudStatus, portalId, currentUser, config, sedes, obrasSociales, turnos]);
@@ -199,19 +220,23 @@ export function AppContent() {
     if (cloudStatus !== 'synced' || !portalId || currentUser?.isDemo) return;
     let cancelado = false;
     const revisar = async () => {
-      const filas = await recibirSolicitudes();
-      if (cancelado || !filas.length) return;
-      setTurnos(prev => {
-        const nuevos = filas.map(f => sanitizarSolicitud(f.turno, f.id)).filter(t => t && !prev.some(p => p.id === t.id));
-        if (!nuevos.length) return prev;
-        const updated = [...nuevos, ...prev];
-        saveToStorage('psicoplus_turnos_v1', updated);
-        return updated;
-      });
-      await borrarSolicitudes(filas.map(f => f.id));
-      toast.showInfo(filas.length === 1
-        ? `Nueva solicitud de turno de ${filas[0].turno?.pacienteNombre || 'un paciente'} desde el portal.`
-        : `${filas.length} nuevas solicitudes de turno desde el portal.`);
+      try {
+        const filas = await recibirSolicitudes();
+        if (cancelado || !filas.length) return;
+        setTurnos(prev => {
+          const nuevos = filas.map(f => sanitizarSolicitud(f.turno, f.id)).filter(t => t && !prev.some(p => p.id === t.id));
+          if (!nuevos.length) return prev;
+          const updated = [...nuevos, ...prev];
+          saveToStorage('psicoplus_turnos_v1', updated);
+          return updated;
+        });
+        await borrarSolicitudes(filas.map(f => f.id));
+        toast.showInfo(filas.length === 1
+          ? `Nueva solicitud de turno de ${filas[0].turno?.pacienteNombre || 'un paciente'} desde el portal.`
+          : `${filas.length} nuevas solicitudes de turno desde el portal.`);
+      } catch (err) {
+        console.error('No se pudieron revisar las solicitudes del portal:', err);
+      }
     };
     revisar();
     const intervalo = setInterval(revisar, 60000);
@@ -264,6 +289,10 @@ export function AppContent() {
   };
 
   const handleAuthSuccess = (user, isNewRegistration = false, cloud = null) => {
+    if (user?.isDemo && !currentUser?.isDemo) {
+      closeCloudSession().catch(() => {});
+      setCloudStatus('local');
+    }
     setCurUser(user);
     setCurrentUser(user);
     const datos = cargarCuenta(user);
@@ -314,12 +343,18 @@ export function AppContent() {
     setActiveTab('dashboard');
   };
 
-  const handleLogout = () => {
-    if (confirm('¿Deseas cerrar la sesión actual y volver a la página principal?')) {
-      setCurrentUser(DEMO_USER);
+  const handleLogout = async () => {
+    const ok = await confirmDialog.confirm({
+      title: 'Cerrar sesión',
+      message: '¿Querés cerrar la sesión actual y volver a la página principal?',
+      confirmText: 'Cerrar sesión',
+      cancelText: 'Seguir acá',
+    });
+    if (ok) {
+      clearCurrentUser();
       setCurUser(DEMO_USER);
       cargarCuenta(DEMO_USER);
-      closeCloudSession();
+      closeCloudSession().catch(() => {});
       setCloudStatus('local');
       setViewMode('landing');
     }
@@ -523,15 +558,20 @@ export function AppContent() {
           <span className="flex items-center gap-2"><BrandMark size={28} /><BrandWordmark className="text-[var(--text-main)]" /><span className="text-[12.5px] text-slate-500 ml-1 hidden sm:inline">Portal de pacientes</span></span>
           <button
             onClick={() => {
+              if (isPortalDemoPreview) {
+                setIsPortalDemoPreview(false);
+                setViewMode('landing');
+                return;
+              }
               // Recarga completa: así la app del profesional sincroniza su cuenta al entrar.
               window.location.href = window.location.pathname;
             }}
             className="h-9 px-3 rounded-lg text-[13px] text-slate-600 hover:text-slate-900 hover:bg-slate-900/5 font-medium"
           >
-            Acceso profesional →
+            {isPortalDemoPreview ? '← Volver al inicio' : 'Acceso profesional →'}
           </button>
         </div>
-        {!portalParamId && !hasStoredSession ? (
+        {!portalParamId && !hasStoredSession && !isPortalDemoPreview ? (
           <div className="max-w-md mx-auto card p-6 text-center text-[14px] text-slate-600 dark:text-slate-300">
             Este link de turnos es de una versión anterior. Pedile a tu profesional que te envíe el link nuevo.
           </div>
@@ -594,7 +634,16 @@ export function AppContent() {
             setViewMode('app');
             setActiveTab('dashboard');
           }}
-          onGoToPortal={() => setViewMode('portal-standalone')}
+          onGoToPortal={() => {
+            if (!currentUser?.isDemo) {
+              closeCloudSession().catch(() => {});
+              setCloudStatus('local');
+            }
+            setCurUser(DEMO_USER);
+            cargarCuenta(DEMO_USER);
+            setIsPortalDemoPreview(true);
+            setViewMode('portal-standalone');
+          }}
           onOpenLegal={handleOpenLegal}
         />
 
@@ -678,7 +727,7 @@ export function AppContent() {
               </button>
             </div>
           )}
-          <ErrorBoundary resetKey={activeTab} onReset={() => setActiveTab('dashboard')}>
+          <ErrorBoundary key={activeTab} onReset={() => setActiveTab('dashboard')}>
           {activeTab === 'dashboard' && (
             <DashboardView 
               sedes={sedes}
@@ -788,6 +837,7 @@ export function AppContent() {
               turnos={turnos}
               liquidaciones={liquidaciones}
               selectedSedeId={selectedSedeId}
+              privacyMode={privacyMode}
               subscription={subscription}
               onOpenUpgradeModal={handleOpenUpgrade}
             />
@@ -811,6 +861,7 @@ export function AppContent() {
 
           {activeTab === 'configuracion' && (
             <ConfiguracionView 
+              key={`cfg-${configSyncVersion}`}
               config={config}
               sedes={sedes}
               obrasSociales={obrasSociales}
@@ -898,7 +949,9 @@ export function App() {
   return (
     <ErrorBoundary>
       <ToastProvider>
-        <AppContent />
+        <ConfirmProvider>
+          <AppContent />
+        </ConfirmProvider>
       </ToastProvider>
     </ErrorBoundary>
   );

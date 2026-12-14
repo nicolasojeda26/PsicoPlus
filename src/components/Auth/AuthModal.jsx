@@ -1,5 +1,5 @@
 import { BrandMark } from '../Common/BrandMark';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   User, 
@@ -13,7 +13,7 @@ import {
   PlayCircle
 } from 'lucide-react';
 import { registerUser, loginUser, DEMO_USER } from '../../services/auth';
-import { useToast } from '../Common/Toast';
+import { useToast } from '../Common/useToast';
 
 export const AuthModal = ({ 
   isOpen, 
@@ -38,6 +38,13 @@ export const AuthModal = ({
   const [error, setError] = useState('');
   const toast = useToast();
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleChange = (field, value) => {
@@ -54,6 +61,11 @@ export const AuthModal = ({
       if (mode === 'register') {
         if (!formData.nombre.trim() || !formData.email.trim() || !formData.password.trim()) {
           setError('Por favor completá los campos obligatorios (Nombre, Email y Contraseña).');
+          setLoading(false);
+          return;
+        }
+        if (formData.password.length < 6) {
+          setError('La contraseña debe tener al menos 6 caracteres.');
           setLoading(false);
           return;
         }
@@ -103,13 +115,18 @@ export const AuthModal = ({
       />
 
       {/* Modal Container */}
-      <div className="relative w-full max-w-lg bg-[var(--bg-card)] text-[var(--text-main)] rounded-2xl border border-[var(--border-color)] shadow-[var(--shadow-pop)] overflow-hidden z-10 my-auto animate-[fadeIn_.28s_cubic-bezier(.23,1,.32,1)]">
-        
-        {/* Top pattern bar */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'register' ? 'Crear cuenta en PsicoPlus' : 'Iniciar sesión en PsicoPlus'}
+        className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain bg-[var(--bg-card)] text-[var(--text-main)] rounded-2xl border border-[var(--border-color)] shadow-[var(--shadow-pop)] z-10 my-auto animate-[fadeIn_.28s_cubic-bezier(.23,1,.32,1)]"
+      >
         
         {/* Close button */}
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Cerrar"
           className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <X size={18} />
@@ -211,6 +228,8 @@ export const AuthModal = ({
                 <input
                   type="password"
                   required
+                  minLength={mode === 'register' ? 6 : undefined}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   placeholder="Mínimo 6 caracteres"
                   value={formData.password}
                   onChange={(e) => handleChange('password', e.target.value)}

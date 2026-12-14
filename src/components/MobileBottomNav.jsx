@@ -45,7 +45,7 @@ export const MobileBottomNav = ({
           );
         })}
 
-        <button onClick={onOpenMenu} className={`${itemBase} text-slate-500 dark:text-slate-400`}>
+        <button onClick={onOpenMenu} aria-label="Abrir menú completo" className={`${itemBase} text-slate-500 dark:text-slate-400`}>
           <Menu size={21} strokeWidth={1.8} />
           <span className="text-[11px] font-medium">Más</span>
           {turnosWebPendientesCount > 0 && (

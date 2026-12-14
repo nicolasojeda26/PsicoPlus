@@ -13,7 +13,7 @@ import {
   Check
 } from 'lucide-react';
 import { runSecurityAudit } from '../../services/securityService';
-import { useToast } from '../Common/Toast';
+import { useToast } from '../Common/useToast';
 
 export const LegalModal = ({
   isOpen,
@@ -38,15 +38,23 @@ export const LegalModal = ({
     }, 450);
   };
 
-  // Al abrir, muestra la pestaña pedida (aunque antes se haya navegado a otra) y carga las preferencias.
+  // Al abrir, muestra la pestaña pedida y escucha Escape.
   useEffect(() => {
     if (!isOpen) return;
-    if (initialTab) setActiveTab(initialTab);
-    handleRunAudit();
-    try {
-      const savedPrefs = localStorage.getItem('psicoplus_cookie_prefs');
-      if (savedPrefs) setCookiePrefs(JSON.parse(savedPrefs));
-    } catch { /* preferencias ilegibles: se usan las por defecto */ }
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    const timer = setTimeout(() => {
+      if (initialTab) setActiveTab(initialTab);
+      handleRunAudit();
+      try {
+        const savedPrefs = localStorage.getItem('psicoplus_cookie_prefs');
+        if (savedPrefs) setCookiePrefs(JSON.parse(savedPrefs));
+      } catch { /* preferencias ilegibles: se usan las por defecto */ }
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', onKey);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialTab]);
 
@@ -89,6 +97,7 @@ export const LegalModal = ({
 
           <button
             onClick={onClose}
+            aria-label="Cerrar centro legal"
             className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
           >
             <X size={20} />
@@ -269,7 +278,7 @@ export const LegalModal = ({
                   <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900 border border-slate-800">
                     <div>
                       <div className="font-semibold text-white flex items-center gap-1.5">
-                        <span>Cookies & Storage Esenciales</span>
+                        <span>Cookies y almacenamiento esenciales</span>
                         <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Obligatorias</span>
                       </div>
                       <p className="text-[12px] text-slate-400">

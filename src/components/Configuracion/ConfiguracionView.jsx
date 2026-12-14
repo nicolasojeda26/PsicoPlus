@@ -22,7 +22,8 @@ import {
   RefreshCw,
   AlertTriangle,
   Cloud,
-  CloudOff
+  CloudOff,
+  Trash2
 } from 'lucide-react';
 import { saveCloudSettings } from '../../services/cloudSettings';
 import { DIAS_SEMANA, horarioDeSede, describirHorario } from '../../lib/agendaPortal';
@@ -43,13 +44,12 @@ const leerArchivoTexto = (file) => new Promise((resolve, reject) => {
   r.onerror = () => reject(new Error('No se pudo leer el archivo.'));
   r.readAsText(file);
 });
-import { setConsultorioPin } from '../../services/securityService';
-import { useToast } from '../Common/Toast';
+import { useToast } from '../Common/useToast';
+import { useConfirm } from '../Common/useConfirm';
 
 export const ConfiguracionView = ({
   config,
   sedes,
-  obrasSociales,
   subscription = { plan: PLANS.FREE },
   onSaveConfig,
   onSaveSedes,
@@ -78,8 +78,8 @@ export const ConfiguracionView = ({
   const [keyPendiente, setKeyPendiente] = useState('');
   const [certPendienteNombre, setCertPendienteNombre] = useState('');
   const [keyPendienteNombre, setKeyPendienteNombre] = useState('');
-  const [consultorioPinInput, setConsultorioPinInput] = useState('');
   const toast = useToast();
+  const confirmDialog = useConfirm();
 
   const isPro = subscription.plan === PLANS.PRO;
 
@@ -130,8 +130,14 @@ export const ConfiguracionView = ({
     toast.showSuccess('Certificado guardado en este dispositivo. Ahora probá la conexión.');
   };
 
-  const handleBorrarCredenciales = () => {
-    if (!confirm('¿Borrar el certificado y la clave de ARCA de este dispositivo?')) return;
+  const handleBorrarCredenciales = async () => {
+    const ok = await confirmDialog.confirm({
+      title: 'Borrar certificado ARCA',
+      message: '¿Querés borrar el certificado y la clave de ARCA de este dispositivo?',
+      confirmText: 'Borrar',
+      danger: true,
+    });
+    if (!ok) return;
     borrarArcaCredenciales();
     setArcaCred(null);
     setArcaStatus(null);
@@ -161,23 +167,24 @@ export const ConfiguracionView = ({
     }
   };
 
-  const handleSetLockPin = (e) => {
-    e.preventDefault();
-    if (!consultorioPinInput || consultorioPinInput.length < 4) {
-      toast.showError('El PIN debe tener al menos 4 dígitos numéricos.');
-      return;
-    }
-    setConsultorioPin(consultorioPinInput);
-    toast.showSuccess('PIN de protección de consultorio actualizado.');
-    setConsultorioPinInput('');
-  };
-
   const handleSubmit = (e) => {
     e.preventDefault();
+    for (const s of sedesData) {
+      const h = horarioDeSede(s);
+      if (h.desde && h.hasta && h.desde >= h.hasta) {
+        toast.showError(`En "${s.nombre || 'Sede'}", el horario de cierre debe ser posterior al de inicio.`);
+        return;
+      }
+    }
     onSaveConfig(formData);
     onSaveSedes(sedesData);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
+  };
+
+  const handleRemoveSede = (index) => {
+    if (sedesData.length <= 1) return;
+    setSedesData(sedesData.filter((_, i) => i !== index));
   };
 
   const handleSedeChange = (index, field, value) => {
@@ -235,8 +242,16 @@ export const ConfiguracionView = ({
     }
   };
 
-  const handleToggleTrial = () => {
-    if (isPro && !isDemo && !confirm('¿Pasar al Plan Gratuito? Vas a perder el acceso PRO que tenés activo y para recuperarlo necesitás un nuevo pago o código.')) return;
+  const handleToggleTrial = async () => {
+    if (isPro && !isDemo) {
+      const ok = await confirmDialog.confirm({
+        title: 'Cambiar al Plan Gratuito',
+        message: 'Vas a perder el acceso PRO que tenés activo y para recuperarlo vas a necesitar un nuevo pago o código. ¿Continuar?',
+        confirmText: 'Pasar a Gratuito',
+        danger: true,
+      });
+      if (!ok) return;
+    }
     const nextPlan = isPro ? PLANS.FREE : PLANS.PRO;
     const res = switchPlanDirectly(nextPlan);
     toast.showSuccess(`Plan cambiado a: ${nextPlan === PLANS.PRO ? 'PRO Ilimitado' : 'Gratuito'}`);
@@ -526,7 +541,7 @@ export const ConfiguracionView = ({
           <details className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
             <summary className="font-semibold cursor-pointer">Cómo obtener tu certificado de ARCA (paso a paso)</summary>
             <ol className="list-decimal pl-5 mt-2 space-y-1">
-              <li>Generá una clave y un pedido en tu computadora: <code className="font-mono">openssl genrsa -out psicoplus.key 2048</code> y <code className="font-mono">openssl req -new -key psicoplus.key -subj "/C=AR/O=TuNombre/CN=psicoplus/serialNumber=CUIT 20XXXXXXXXX" -out psicoplus.csr</code></li>
+              <li>Generá una clave y un pedido en tu computadora: <code className="font-mono break-all">openssl genrsa -out psicoplus.key 2048</code> y <code className="font-mono break-all">openssl req -new -key psicoplus.key -subj &quot;/C=AR/O=TuNombre/CN=psicoplus/serialNumber=CUIT 20XXXXXXXXX&quot; -out psicoplus.csr</code></li>
               <li>Para <b>pruebas</b>: en ARCA entrá al servicio "WSASS - Autogestión Certificados Homologación", pegá el .csr, descargá el certificado y autorizalo para "wsfe".</li>
               <li>Para <b>facturar en serio</b>: servicio "Administración de Certificados Digitales" con el mismo .csr; después, en "Administrador de Relaciones de Clave Fiscal", asociá el certificado al servicio "Facturación Electrónica".</li>
               <li>Creá un punto de venta tipo "Factura Electrónica - Monotributo - Web Services" en "Administración de puntos de venta y domicilios". No sirve el de "Comprobantes en línea".</li>
@@ -619,7 +634,7 @@ export const ConfiguracionView = ({
                   value={formData.nombreFactura || ''}
                   onChange={(e) => setFormData({ ...formData, nombreFactura: e.target.value })}
                   className="input-field"
-                  placeholder="VIRNA ORIANA TOLEDO"
+                  placeholder="MARÍA LAURA PÉREZ"
                 />
                 <span className="text-[11px] text-slate-400">Arriba a la izquierda, en mayúsculas</span>
               </div>
@@ -630,7 +645,7 @@ export const ConfiguracionView = ({
                   value={formData.razonSocial || ''}
                   onChange={(e) => setFormData({ ...formData, razonSocial: e.target.value })}
                   className="input-field"
-                  placeholder="TOLEDO VIRNA ORIANA"
+                  placeholder="PÉREZ MARÍA LAURA"
                 />
                 <span className="text-[11px] text-slate-400">Tal como figura en ARCA</span>
               </div>
@@ -734,29 +749,41 @@ export const ConfiguracionView = ({
                     />
                   </div>
                 </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Días de atención (los usa el portal de pacientes)</label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {DIAS_SEMANA.map(({ n, corto, largo }) => {
-                      const activo = horarioDeSede(sede).dias.includes(n);
-                      return (
-                        <button
-                          key={n}
-                          type="button"
-                          aria-pressed={activo}
-                          title={largo}
-                          onClick={() => toggleDia(idx, n)}
-                          className={`h-8 min-w-11 px-2.5 rounded-lg text-[12.5px] font-medium border transition-colors ${
-                            activo
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          {corto}
-                        </button>
-                      );
-                    })}
+                <div className="sm:col-span-3 flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Días de atención (los usa el portal de pacientes)</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DIAS_SEMANA.map(({ n, corto, largo }) => {
+                        const activo = horarioDeSede(sede).dias.includes(n);
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            aria-pressed={activo}
+                            title={largo}
+                            onClick={() => toggleDia(idx, n)}
+                            className={`h-8 min-w-11 px-2.5 rounded-lg text-[12.5px] font-medium border transition-colors ${
+                              activo
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {corto}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+                  {sedesData.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSede(idx)}
+                      aria-label={`Eliminar ${sede.nombre || 'sede'}`}
+                      className="h-8 px-2.5 inline-flex items-center gap-1 rounded-lg text-[12px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    >
+                      <Trash2 size={13} /> Quitar sede
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -845,7 +872,7 @@ export const ConfiguracionView = ({
               className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-left transition-all group"
             >
               <Cookie size={16} className="text-emerald-600 dark:text-emerald-400 mb-1.5" />
-              <div className="font-semibold text-xs text-slate-900 dark:text-white group-hover:text-emerald-400">Cookies & Storage</div>
+              <div className="font-semibold text-xs text-slate-900 dark:text-white group-hover:text-emerald-400">Cookies y Almacenamiento</div>
               <div className="text-[11px] text-slate-500">Gestión de preferencias</div>
             </button>
 
@@ -911,16 +938,17 @@ export const ConfiguracionView = ({
                     if (restoreBackup(parsed)) {
                       // Si hay sesión, la configuración restaurada también reemplaza la de la cuenta.
                       await saveCloudSettings({ config: parsed.config, sedes: parsed.sedes, obrasSociales: parsed.obrasSociales });
-                      alert('¡Copia de seguridad restaurada con éxito! La página se recargará.');
-                      window.location.reload();
+                      toast.showSuccess('Copia de seguridad restaurada con éxito. Recargando…');
+                      setTimeout(() => window.location.reload(), 600);
                     } else {
-                      alert('El archivo seleccionado no tiene el formato de respaldo válido de PsicoPlus.');
+                      toast.showError('El archivo seleccionado no tiene el formato de respaldo válido de PsicoPlus.');
                     }
                   } catch {
-                    alert('Error al leer el archivo JSON: formato inválido.');
+                    toast.showError('Error al leer el archivo JSON: formato inválido.');
                   }
                 };
                 reader.readAsText(file);
+                e.target.value = '';
               }}
             />
           </label>
@@ -928,8 +956,14 @@ export const ConfiguracionView = ({
           {isDemo && (
           <button
             type="button"
-            onClick={() => {
-              if (confirm('¿Estás segura de reiniciar los datos a la versión de demostración? Se reestablecerán pacientes y turnos iniciales.')) {
+            onClick={async () => {
+              const ok = await confirmDialog.confirm({
+                title: 'Restaurar datos de demostración',
+                message: '¿Querés reiniciar los datos de la demo? Se restablecerán los pacientes, turnos y comprobantes de ejemplo.',
+                confirmText: 'Restaurar demo',
+                danger: true,
+              });
+              if (ok) {
                 resetToDemoData();
               }
             }}

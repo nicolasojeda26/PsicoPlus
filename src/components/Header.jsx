@@ -65,7 +65,7 @@ export const Header = ({
 
   return (
     <header className="sticky top-0 z-30 w-full pt-safe bg-[var(--bg-app)]/85 backdrop-blur-md border-b border-[var(--border-color)]">
-      <div className="h-14 md:h-16 flex items-center gap-2 sm:gap-3 px-3 sm:px-3.5 sm:px-6 md:px-8 max-w-7xl mx-auto w-full">
+      <div className="h-14 md:h-16 flex items-center gap-2 sm:gap-3 px-3 sm:px-6 md:px-8 max-w-7xl mx-auto w-full">
 
         {/* Mobile: menú + marca */}
         <div className="flex items-center gap-1.5 md:hidden">
@@ -140,6 +140,7 @@ export const Header = ({
             <button
               onClick={onOpenSearch}
               title="Buscar (Ctrl + K)"
+              aria-label="Buscar paciente o comando"
               className="h-9 hidden min-[380px]:inline-flex flex-shrink-0 items-center gap-2 pl-2.5 pr-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 transition-colors"
             >
               <Search size={15} />
@@ -153,6 +154,7 @@ export const Header = ({
             <IconButton
               onClick={onNavigatePortal}
               title={`${turnosWebPendientesCount} solicitudes de turno web`}
+              aria-label={`${turnosWebPendientesCount} solicitudes de turno web`}
               className="relative"
             >
               <Globe size={17} />
@@ -178,6 +180,7 @@ export const Header = ({
           <IconButton
             onClick={onTogglePrivacyMode}
             title={privacyMode ? 'Desactivar modo privacidad' : 'Activar modo privacidad (oculta datos sensibles)'}
+            aria-label={privacyMode ? 'Desactivar modo privacidad' : 'Activar modo privacidad'}
             aria-pressed={privacyMode}
             className={privacyMode ? '!bg-slate-900 !text-[#f4f1e8] dark:!bg-slate-100 dark:!text-slate-900' : ''}
           >
