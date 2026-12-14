@@ -64,24 +64,39 @@ export const closeCloudSession = async () => {
   try { await supabase.auth.signOut(); } catch { /* sin conexión: se limpia al volver */ }
 };
 
-/** Trae la configuración guardada de la cuenta. null si no hay sesión o nunca se guardó. */
-export const loadCloudSettings = async () => {
+/** Trae la configuración guardada de la cuenta. Distingue ausencia de fila vs error de red. */
+export const loadCloudSettingsResult = async () => {
   const user = await getSessionUser();
-  if (!user) return null;
-  const { data, error } = await supabase.from(TABLE).select('data, updated_at').eq('user_id', user.id).maybeSingle();
-  if (error) {
+  if (!user) return { ok: false, reason: 'no-session', data: null };
+  try {
+    const { data, error } = await supabase.from(TABLE).select('data, updated_at').eq('user_id', user.id).maybeSingle();
+    if (error) {
+      console.error('No se pudo leer la configuración de la cuenta:', error);
+      return { ok: false, reason: 'error', error, data: null };
+    }
+    return { ok: true, data: data ? { ...pick(data.data), updatedAt: data.updated_at } : null };
+  } catch (error) {
     console.error('No se pudo leer la configuración de la cuenta:', error);
-    return null;
+    return { ok: false, reason: 'error', error, data: null };
   }
-  return data ? { ...pick(data.data), updatedAt: data.updated_at } : null;
+};
+
+/** Compatibilidad: devuelve los datos o null. */
+export const loadCloudSettings = async () => {
+  const res = await loadCloudSettingsResult();
+  return res.ok ? res.data : null;
 };
 
 const guardar = async (parcial) => {
   const user = await getSessionUser();
   if (!user) return { ok: false, reason: 'no-session' };
   try {
-    const actual = await loadCloudSettings();
-    const { updatedAt: _omit, ...previo } = actual || {};
+    const actualRes = await loadCloudSettingsResult();
+    if (!actualRes.ok) {
+      // Nunca pisar la configuración en la nube si no se pudo leer el estado previo.
+      return { ok: false, reason: actualRes.reason || 'error', error: actualRes.error };
+    }
+    const { updatedAt: _omit, ...previo } = actualRes.data || {};
     const data = { ...previo, ...pick(parcial) };
     const { error } = await supabase
       .from(TABLE)

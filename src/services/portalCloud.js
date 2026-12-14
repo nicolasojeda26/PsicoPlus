@@ -32,7 +32,9 @@ export const armarDatosPortal = ({ config = {}, sedes = [], obrasSociales = [], 
     sedes: sedes.map(({ id, nombre, direccion, diasAtencion, horario, icono, color }) => ({
       id, nombre, direccion, diasAtencion, horario, icono, color,
     })),
-    obrasSociales: obrasSociales.map(({ id, nombre, sigla, coseguroRecomendado }) => ({ id, nombre, sigla, coseguroRecomendado })),
+    obrasSociales: obrasSociales.map(({ id, nombre, sigla, coseguroRecomendado, arancelSesion }) => ({
+      id, nombre, sigla, coseguroRecomendado, arancelSesion,
+    })),
     ocupados: turnos
       .filter(t => t.fecha >= hoy && t.estado !== 'Cancelado' && t.horaInicio)
       .map(({ fecha, horaInicio, horaFin, sedeId }) => ({ fecha, horaInicio, horaFin, sedeId })),
@@ -40,6 +42,10 @@ export const armarDatosPortal = ({ config = {}, sedes = [], obrasSociales = [], 
 };
 
 let ultimoPublicado = '';
+
+export const resetPortalCache = () => {
+  ultimoPublicado = '';
+};
 
 export const publicarPortal = async (datos) => {
   const id = await getPortalId();

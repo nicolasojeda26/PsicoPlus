@@ -13,7 +13,9 @@ export const ESTADOS_FACTURABLES = ['Atendido'];
 export const mesALabel = (yyyyMm) => {
   const m = String(yyyyMm || '').match(/^(\d{4})-(\d{2})$/);
   if (!m) return '';
-  return `${MESES_LABEL[parseInt(m[2], 10) - 1]} ${m[1]}`;
+  const idx = parseInt(m[2], 10) - 1;
+  if (idx < 0 || idx >= MESES_LABEL.length) return '';
+  return `${MESES_LABEL[idx]} ${m[1]}`;
 };
 
 /** "Noviembre 2026" o "2026-11" → "2026-11" (o null si no se entiende). */
@@ -83,7 +85,7 @@ export const armarLiquidacion = ({ obraSocial, turnos, pacientes, liquidaciones,
       fechaPresentacion: todayISO(),
       cantidadSesiones: totalSesiones,
       arancelSesion: obraSocial.arancelSesion,
-      montoBruto: totalSesiones * obraSocial.arancelSesion,
+      montoBruto: Math.round(totalSesiones * obraSocial.arancelSesion * 100) / 100,
       detalle,
       estado: 'Presentada',
       observaciones: observaciones || `Presentación de ${periodo} para ${obraSocial.nombre}.`,

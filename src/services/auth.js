@@ -49,11 +49,19 @@ export const setCurrentUser = (user) => {
   }
 };
 
+export const clearCurrentUser = () => {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+  } catch (e) {
+    console.error('Error al limpiar usuario actual:', e);
+  }
+};
+
 export const getRegisteredUsers = () => {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.REGISTERED_USERS);
     return raw ? JSON.parse(raw) : [];
-  } catch (e) {
+  } catch {
     return [];
   }
 };
@@ -215,6 +223,6 @@ export const loginUser = async (email, password) => {
 };
 
 export const logoutUser = () => {
-  setCurrentUser(DEMO_USER);
+  clearCurrentUser();
   closeCloudSession();
 };

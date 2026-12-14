@@ -51,7 +51,6 @@ export const runSecurityAudit = () => {
   if (!isHttps) score -= 25;
 
   // 2. Modo Privacidad Clínico (Ocultamiento de Nombres en Pantalla)
-  const privacyModeActive = localStorage.getItem('psicoplus_privacy_mode') === 'true';
   auditResults.push({
     id: 'privacy_mode',
     categoria: 'Secreto Profesional',
