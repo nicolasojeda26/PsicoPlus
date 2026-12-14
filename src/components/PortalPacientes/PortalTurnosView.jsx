@@ -96,7 +96,7 @@ export const PortalTurnosView = ({
     if (necesitaConectar) { onConnectAccount(); return; }
     const url = portalUrl(portalId);
     const msg = `¡Hola! Te comparto el enlace para solicitar tu turno de psicología online con ${config.nombre || 'tu profesional'}: ${url}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
   const calculateEndTime = (startTime) => (startTime ? finDeTurno(startTime, duracion) : '');
@@ -717,7 +717,7 @@ export const PortalTurnosView = ({
                     const profTel = config.telefono || '+5493794889922';
                     const msg = `¡Hola${config.nombre ? ` ${config.nombre}` : ''}! Acabo de solicitar un turno en tu portal web para el día ${confirmedTurno.fecha} a las ${confirmedTurno.horaInicio} hs en ${selectedSede.nombre}. Mi nombre es ${confirmedTurno.pacienteNombre}. ¡Muchas gracias!`;
                     const url = generateWhatsappLink(profTel, msg);
-                    window.open(url, '_blank');
+                    window.open(url, '_blank', 'noopener,noreferrer');
                   }}
                   className="w-full btn btn-whatsapp text-xs py-2.5 font-semibold"
                 >

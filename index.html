@@ -48,22 +48,6 @@
   </head>
   <body class="antialiased overscroll-none">
     <div id="root"></div>
-    <script>
-      // Clear any stale Service Workers from previous runs
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(function(registrations) {
-          for(let registration of registrations) {
-            registration.unregister();
-            console.log('Unregistered stale serviceWorker:', registration);
-          }
-        });
-      }
-      if ('caches' in window) {
-        caches.keys().then(function(names) {
-          for (let name of names) caches.delete(name);
-        });
-      }
-    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

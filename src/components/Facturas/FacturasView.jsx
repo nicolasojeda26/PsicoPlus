@@ -529,7 +529,7 @@ export const FacturasView = ({
       pacienteNombre: factura.pacienteNombre
     });
     const url = generateWhatsappLink(telefono, message);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   // Validación rápida de CUIT del receptor si aplica
